@@ -1,79 +1,28 @@
-#include <stdint.h>
+#include "cdu_lut_common.h"
 
-#define LOG_BASE ((volatile uint32_t *)0x8F300000u)
-#define LUT_RGB9 ((uint32_t *)0x06371000u) /* Proven RW L1-cached cave: 729 x 4 = 2,916 B (zero stack!) */
-#define RTOS_DLY_TSK ((int32_t (*)(uint32_t))0x866C23E9u) /* Verified uITRON dly_tsk(ms) (Thumb) */
+#define LUT_RGB9           ((uint32_t *)LUT_SCRATCH_VA) /* 729 x 4 = 2,916 B (0x06371600..0x06372163 < 0x06374000) */
+#define LUT_LOSSLESS_MAGIC 0x4C55543Cu                  /* 'LUT<' v3.7 lossless + JPEG-only estimate-pass fix */
 
 /*
- * v3.6b Lossless Cooperative Engine (Bit-exact 9^3 color + uITRON dly_tsk Yield):
+ * v3.7 Lossless Cooperative Engine (Bit-exact 9^3 color + uITRON dly_tsk Yield):
  * - Fixed Panasonic 0xBEEF (G,B,R) hardware channel order
- * - Stores unpacked 2.9 KB 9^3 LUT in proven L1-cached cave 0x06371000 (<128 B stack for safe RTOS yield!)
+ * - Stores unpacked 2.9 KB 9^3 LUT in proven L1-cached cave 0x06371600 (<128 B stack for safe RTOS yield!)
  * - 100% branchless 3-swap tetrahedral + SWAR (R|B<<16) interpolation (zero mispredictions!)
- * - Yields CPU via uITRON dly_tsk(4) every 64 rows on full-res stills (w >= 2400)
+ * - Yields CPU via uITRON dly_tsk(4) every 32 rows on full-res stills (w >= 1200)
  *   so Live View / UI rendering threads stay responsive!
  * - 4x unrolled cache maintenance + PLD prefetching + 8-row strip DSB batching
  * - Auto-detected B&W LUT fast path (pure 1D luma lookup + zero UV -> ~0.2s!)
  * - Pairs with 2-byte Playback double-LUT fix at 0x866AE770 (13d0 -> 13e0)
+ * - v3.7: Bakes each physical row exactly once across DC-S5 V2.9 JPEG-only decimated rate-control
+ *   estimate passes (k=2..8, MCU-8 up/down alignment, tight-pack clamp, row-0 FNV-1a DRAM reuse check)
  */
 
-static inline int32_t usat8(int32_t v) {
-    int32_t res;
-    __asm__ ("usat %0, #8, %1" : "=r"(res) : "r"(v));
-    return res;
-}
-
-static inline int32_t ssat8(int32_t v) {
-    int32_t res;
-    __asm__ ("ssat %0, #8, %1" : "=r"(res) : "r"(v));
-    return res;
-}
-
-static inline void dcimvac_lines(uint32_t addr, uint32_t len) {
-    uint32_t p = addr & ~63u;
-    uint32_t end = addr + len;
-    while (p + 256u <= end) {
-        uint32_t p1 = p + 64u, p2 = p + 128u, p3 = p + 192u;
-        __asm__ volatile (
-            "mcr p15, 0, %0, c7, c14, 1\n\t"
-            "mcr p15, 0, %1, c7, c14, 1\n\t"
-            "mcr p15, 0, %2, c7, c14, 1\n\t"
-            "mcr p15, 0, %3, c7, c14, 1"
-            :: "r"(p), "r"(p1), "r"(p2), "r"(p3) : "memory"
-        );
-        p += 256u;
-    }
-    while (p < end) {
-        __asm__ volatile ("mcr p15, 0, %0, c7, c14, 1" :: "r"(p) : "memory");
-        p += 64u;
-    }
-}
-
-static inline void dccmvac_lines(uint32_t addr, uint32_t len) {
-    uint32_t p = addr & ~63u;
-    uint32_t end = addr + len;
-    while (p + 256u <= end) {
-        uint32_t p1 = p + 64u, p2 = p + 128u, p3 = p + 192u;
-        __asm__ volatile (
-            "mcr p15, 0, %0, c7, c10, 1\n\t"
-            "mcr p15, 0, %1, c7, c10, 1\n\t"
-            "mcr p15, 0, %2, c7, c10, 1\n\t"
-            "mcr p15, 0, %3, c7, c10, 1"
-            :: "r"(p), "r"(p1), "r"(p2), "r"(p3) : "memory"
-        );
-        p += 256u;
-    }
-    while (p < end) {
-        __asm__ volatile ("mcr p15, 0, %0, c7, c10, 1" :: "r"(p) : "memory");
-        p += 64u;
-    }
-}
-
 /* Returns 1 if LUT is pure monochrome (R==G==B for all 729 entries), else 0 */
-static uint32_t unpack_beef_packed(uint32_t lut_addr, uint32_t out_lut[729]) {
+static uint32_t unpack_beef_packed(uint32_t lut_addr, uint32_t *out_lut) {
     static const uint16_t sub_off[8] = {
         0x004, 0x1F8, 0x388, 0x518, 0x658, 0x7E8, 0x928, 0xA68
     };
-    const uint8_t *blob = (const uint8_t *)(lut_addr | 0x80000000u);
+    const uint8_t *blob = (const uint8_t *)(uintptr_t)(lut_addr | 0x80000000u);
     const uint16_t *idx_map = (const uint16_t *)0x06E39EB4u;
     uint32_t is_bw = 1u;
 
@@ -101,7 +50,7 @@ static uint32_t unpack_beef_packed(uint32_t lut_addr, uint32_t out_lut[729]) {
 }
 
 /* 100% branchless 3-swap tetrahedral + SWAR interpolation */
-static inline void lut_tetra_swar(const uint32_t lut[729], uint32_t r, uint32_t g, uint32_t b,
+static inline void lut_tetra_swar(const uint32_t *lut, uint32_t r, uint32_t g, uint32_t b,
                                   int32_t *or_out, int32_t *og_out, int32_t *ob_out) {
     uint32_t ri = r >> 5, rf = r & 31u;
     uint32_t gi = g >> 5, gf = g & 31u;
@@ -138,7 +87,8 @@ static inline void lut_tetra_swar(const uint32_t lut[729], uint32_t r, uint32_t 
 static void apply_lut_nv16_bw(uint32_t y_addr, uint32_t uv_addr,
                               uint32_t w, uint32_t h,
                               uint32_t y_stride, uint32_t uv_stride,
-                              const uint32_t lut[729]) {
+                              int y_cached, int uv_cached,
+                              const uint32_t *lut) {
     uint8_t ytab[256];
     for (uint32_t v = 0; v < 256u; v++) {
         uint32_t i = v >> 5, f = v & 31u;
@@ -147,17 +97,17 @@ static void apply_lut_nv16_bw(uint32_t y_addr, uint32_t uv_addr,
         ytab[v] = (uint8_t)((c0 * (32u - f) + c1 * f + 16u) >> 5);
     }
 
-    uint8_t *y_base  = (uint8_t *)y_addr;
-    uint8_t *uv_base = (uint8_t *)uv_addr;
+    uint8_t *y_base  = (uint8_t *)(uintptr_t)y_addr;
+    uint8_t *uv_base = (uint8_t *)(uintptr_t)uv_addr;
     uint32_t words = w >> 2;
 
     for (uint32_t row = 0; row < h; row++) {
         uint8_t *y_row  = y_base  + row * y_stride;
         uint8_t *uv_row = uv_base + row * uv_stride;
-        if ((row & 7u) == 0u) {
+        if (y_cached && (row & 7u) == 0u) {
             uint32_t strip = (h - row < 8u) ? (h - row) : 8u;
             for (uint32_t s = 0; s < strip; s++) {
-                dcimvac_lines((uint32_t)(y_row + s * y_stride), w);
+                dcimvac_lines((uint32_t)(uintptr_t)(y_row + s * y_stride), w);
             }
             __asm__ volatile ("dsb sy" ::: "memory");
         }
@@ -173,8 +123,8 @@ static void apply_lut_nv16_bw(uint32_t y_addr, uint32_t uv_addr,
             yp[i]  = ny;
             uvp[i] = 0u;
         }
-        dccmvac_lines((uint32_t)y_row, w);
-        dccmvac_lines((uint32_t)uv_row, w);
+        if (y_cached)  dccmvac_lines((uint32_t)(uintptr_t)y_row, w);
+        if (uv_cached) dccmvac_lines((uint32_t)(uintptr_t)uv_row, w);
     }
     __asm__ volatile ("dsb sy" ::: "memory");
 }
@@ -182,9 +132,10 @@ static void apply_lut_nv16_bw(uint32_t y_addr, uint32_t uv_addr,
 static int32_t apply_lut_nv16_lossless(uint32_t y_addr, uint32_t uv_addr,
                                        uint32_t w, uint32_t h,
                                        uint32_t y_stride, uint32_t uv_stride,
-                                       const uint32_t lut[729]) {
-    uint8_t *y_base  = (uint8_t *)y_addr;
-    uint8_t *uv_base = (uint8_t *)uv_addr;
+                                       int y_cached, int uv_cached,
+                                       const uint32_t *lut) {
+    uint8_t *y_base  = (uint8_t *)(uintptr_t)y_addr;
+    uint8_t *uv_base = (uint8_t *)(uintptr_t)uv_addr;
     uint32_t pairs = w >> 1;
     uint32_t do_yield = (w >= 1200u) ? 1u : 0u;
     int32_t last_dly_rc = 0x7FFFu;
@@ -193,11 +144,11 @@ static int32_t apply_lut_nv16_lossless(uint32_t y_addr, uint32_t uv_addr,
         uint8_t *y_row  = y_base  + row * y_stride;
         uint8_t *uv_row = uv_base + row * uv_stride;
 
-        if ((row & 7u) == 0u) {
+        if ((y_cached || uv_cached) && (row & 7u) == 0u) {
             uint32_t strip = (h - row < 8u) ? (h - row) : 8u;
             for (uint32_t s = 0; s < strip; s++) {
-                dcimvac_lines((uint32_t)(y_row  + s * y_stride), w);
-                dcimvac_lines((uint32_t)(uv_row + s * uv_stride), w);
+                if (y_cached)  dcimvac_lines((uint32_t)(uintptr_t)(y_row  + s * y_stride), w);
+                if (uv_cached) dcimvac_lines((uint32_t)(uintptr_t)(uv_row + s * uv_stride), w);
             }
             __asm__ volatile ("dsb sy" ::: "memory");
         }
@@ -256,8 +207,8 @@ static int32_t apply_lut_nv16_lossless(uint32_t y_addr, uint32_t uv_addr,
             uvp[px] = (uint16_t)(((uint32_t)(uint8_t)(int8_t)ncb) | (((uint32_t)(uint8_t)(int8_t)ncr) << 8));
         }
 
-        dccmvac_lines((uint32_t)y_row, w);
-        dccmvac_lines((uint32_t)uv_row, w);
+        if (y_cached)  dccmvac_lines((uint32_t)(uintptr_t)y_row, w);
+        if (uv_cached) dccmvac_lines((uint32_t)(uintptr_t)uv_row, w);
 
         /* Every 32 rows (~15 ms slice), sleep 4 ms to meet 60fps Live View VSync deadline! */
         if (do_yield && ((row & 31u) == 31u)) {
@@ -269,70 +220,23 @@ static int32_t apply_lut_nv16_lossless(uint32_t y_addr, uint32_t uv_addr,
     return last_dly_rc;
 }
 
-void cdu_lut_hook(uint32_t *p, uint32_t caller_lr) {
-    volatile uint32_t *hdr = LOG_BASE;
-    uint32_t cnt = hdr[1];
-    hdr[0] = 0x4C55543A; /* 'LUT:' v3.6b lossless cooperative */
-    hdr[1] = cnt + 1;
-
-    if (!p) return;
-
-    uint32_t ch       = p[0];
-    uint32_t y_addr   = p[1];
-    uint32_t uv_addr  = p[2];
-    uint32_t out_jpeg = p[5];
-    uint32_t w        = p[8];
-    uint32_t h        = p[9];
-    uint32_t y_str    = p[10];
-    uint32_t uv_str   = p[11];
-    uint32_t packed   = p[15];
-    uint32_t sampling = p[17];
-
-    if (out_jpeg == 0x10000000u) {
-        if (w >= 3000u) hdr[2] = 0;
-        return;
-    }
-
-    if (ch != 0u || packed != 0u || sampling != 1u || y_addr < 0x10000000u || uv_addr < 0x10000000u) {
-        return;
-    }
-
-    uint32_t va_mon = *(volatile uint32_t *)0x08BDC310u;
-    uint32_t va_id  = *(volatile uint32_t *)0x08BDC330u;
-    if (va_mon != 1u || va_id >= 5u) {
-        return;
-    }
-
-    uint32_t lut_ptr = ((volatile uint32_t *)0x08A9D47Cu)[va_id];
-    if (!lut_ptr) return;
-    if (*(volatile uint32_t *)(lut_ptr | 0x80000000u) != 0x0001BEEFu) return;
-
-    if (w <= 320u) {
-        if (hdr[2] == y_addr) return;
-        hdr[2] = y_addr;
-    }
-
-    uint32_t *lut = LUT_RGB9;
-    uint32_t is_bw = unpack_beef_packed(lut_ptr, lut);
-    int32_t dly_rc = 0x7FFFu;
+static int32_t apply_view_lossless(uint32_t y_va, uint32_t uv_va,
+                                   uint32_t w, uint32_t h,
+                                   uint32_t y_stride, uint32_t uv_stride,
+                                   int y_cached, int uv_cached,
+                                   uint32_t is_bw, const uint32_t *lut_table) {
     if (is_bw) {
-        apply_lut_nv16_bw(y_addr, uv_addr, w, h, y_str, uv_str, lut);
-    } else {
-        dly_rc = apply_lut_nv16_lossless(y_addr, uv_addr, w, h, y_str, uv_str, lut);
+        apply_lut_nv16_bw(y_va, uv_va, w, h, y_stride, uv_stride,
+                          y_cached, uv_cached, lut_table);
+        return 0x7FFFu;
     }
+    return apply_lut_nv16_lossless(y_va, uv_va, w, h, y_stride, uv_stride,
+                                   y_cached, uv_cached, lut_table);
+}
 
-    uint32_t gcnt = hdr[3];
-    hdr[3] = gcnt + 1;
-    uint32_t slot = gcnt & 7u;
-    volatile uint32_t *rec = LOG_BASE + 16 + slot * 8;
-    rec[0] = gcnt + 1;
-    rec[1] = w;
-    rec[2] = h;
-    rec[3] = y_addr;
-    rec[4] = va_mon | (((uint32_t)dly_rc & 0xFFFFu) << 16);
-    rec[5] = va_id;
-    rec[6] = lut_ptr;
-    rec[7] = caller_lr;
+void cdu_lut_hook(uint32_t *p, uint32_t caller_lr) {
+    cdu_lut_dispatch(p, caller_lr, LUT_LOSSLESS_MAGIC, LUT_RGB9,
+                     unpack_beef_packed, apply_view_lossless);
 }
 
 __attribute__((naked, section(".text.entry")))
