@@ -1,76 +1,25 @@
-#include <stdint.h>
+#include "cdu_lut_common.h"
 
-#define LOG_BASE ((volatile uint32_t *)0x8F300000u)
-#define LUT_YUV  ((uint32_t *)0x06371000u) /* Proven RW L1-cached cave: 9x9x33 x 4 = 10,692 B (< 0x06374000!) */
-#define RTOS_DLY_TSK ((int32_t (*)(uint32_t))0x866C23E9u) /* Verified uITRON dly_tsk(ms) (Thumb) */
+#define LUT_YUV       ((uint32_t *)LUT_SCRATCH_VA) /* 9x9x33 x 4 = 10,692 B (0x06371600..0x06373FC3 < 0x06374000) */
+#define LUT_FAST_MAGIC 0x4C55543Du                 /* 'LUT=' v3.7 fast + JPEG-only estimate-pass fix */
 
 /*
- * v3.6b Cooperative Background Engine (Direct YUV->YUV 9x9x33 + uITRON dly_tsk Yield):
+ * v3.7 Cooperative Background Engine (Direct YUV->YUV 9x9x33 + uITRON dly_tsk Yield):
  * - Fixed Panasonic 0xBEEF (G,B,R) hardware channel order
  * - Pre-bakes 10.4 KB 9x9x33 Direct YUV->YUV LUT in noinline helper so main loop stack is <128 B!
  * - Yields CPU via uITRON dly_tsk(4) every 64 rows (~16 ms slices) on full-res stills (w >= 2400)
  *   so lower-priority Live View / UI rendering tasks stay responsive!
  * - 100% branchless 2-swap tetrahedral interpolation + 4x unrolled cache maintenance + PLD prefetch
  * - Auto-detected B&W LUT fast path + Playback double-LUT fix at 0x866AE770
+ * - v3.7: Bakes each physical row exactly once across DC-S5 V2.9 JPEG-only decimated rate-control
+ *   estimate passes (k=2..8, MCU-8 up/down alignment, tight-pack clamp, row-0 FNV-1a DRAM reuse check)
  */
-
-static inline int32_t usat8(int32_t v) {
-    int32_t res;
-    __asm__ ("usat %0, #8, %1" : "=r"(res) : "r"(v));
-    return res;
-}
-
-static inline int32_t ssat8(int32_t v) {
-    int32_t res;
-    __asm__ ("ssat %0, #8, %1" : "=r"(res) : "r"(v));
-    return res;
-}
 
 /* Signed saturate to [-64..+63] (7-bit signed) in 1 cycle */
 static inline int32_t ssat7(int32_t v) {
     int32_t res;
     __asm__ ("ssat %0, #7, %1" : "=r"(res) : "r"(v));
     return res;
-}
-
-static inline void dcimvac_lines(uint32_t addr, uint32_t len) {
-    uint32_t p = addr & ~63u;
-    uint32_t end = addr + len;
-    while (p + 256u <= end) {
-        uint32_t p1 = p + 64u, p2 = p + 128u, p3 = p + 192u;
-        __asm__ volatile (
-            "mcr p15, 0, %0, c7, c14, 1\n\t"
-            "mcr p15, 0, %1, c7, c14, 1\n\t"
-            "mcr p15, 0, %2, c7, c14, 1\n\t"
-            "mcr p15, 0, %3, c7, c14, 1"
-            :: "r"(p), "r"(p1), "r"(p2), "r"(p3) : "memory"
-        );
-        p += 256u;
-    }
-    while (p < end) {
-        __asm__ volatile ("mcr p15, 0, %0, c7, c14, 1" :: "r"(p) : "memory");
-        p += 64u;
-    }
-}
-
-static inline void dccmvac_lines(uint32_t addr, uint32_t len) {
-    uint32_t p = addr & ~63u;
-    uint32_t end = addr + len;
-    while (p + 256u <= end) {
-        uint32_t p1 = p + 64u, p2 = p + 128u, p3 = p + 192u;
-        __asm__ volatile (
-            "mcr p15, 0, %0, c7, c10, 1\n\t"
-            "mcr p15, 0, %1, c7, c10, 1\n\t"
-            "mcr p15, 0, %2, c7, c10, 1\n\t"
-            "mcr p15, 0, %3, c7, c10, 1"
-            :: "r"(p), "r"(p1), "r"(p2), "r"(p3) : "memory"
-        );
-        p += 256u;
-    }
-    while (p < end) {
-        __asm__ volatile ("mcr p15, 0, %0, c7, c10, 1" :: "r"(p) : "memory");
-        p += 64u;
-    }
 }
 
 static inline void lut_tetra9_branchless(const uint32_t lut[729], uint32_t r, uint32_t g, uint32_t b,
@@ -111,11 +60,11 @@ static inline void lut_tetra9_branchless(const uint32_t lut[729], uint32_t r, ui
  * If pure B&W, writes 256-byte gray curve into yuv_lut (recast as uint8_t*) and returns 1.
  * Otherwise bakes 9x9x33 Direct YUV->YUV LUT into yuv_lut and returns 0. */
 __attribute__((noinline))
-static uint32_t prepare_lut_tables(uint32_t lut_addr, uint32_t yuv_lut[2673]) {
+static uint32_t prepare_lut_tables(uint32_t lut_addr, uint32_t *yuv_lut) {
     static const uint16_t sub_off[8] = {
         0x004, 0x1F8, 0x388, 0x518, 0x658, 0x7E8, 0x928, 0xA68
     };
-    const uint8_t *blob = (const uint8_t *)(lut_addr | 0x80000000u);
+    const uint8_t *blob = (const uint8_t *)(uintptr_t)(lut_addr | 0x80000000u);
     const uint16_t *idx_map = (const uint16_t *)0x06E39EB4u;
     uint32_t rgb9[729];
     uint32_t is_bw = 1u;
@@ -209,18 +158,19 @@ static inline void sample_yuv_presorted(const uint32_t *uv_ptr, uint32_t y,
 static void apply_lut_nv16_bw(uint32_t y_addr, uint32_t uv_addr,
                               uint32_t w, uint32_t h,
                               uint32_t y_stride, uint32_t uv_stride,
+                              int y_cached, int uv_cached,
                               const uint8_t ytab[256]) {
-    uint8_t *y_base  = (uint8_t *)y_addr;
-    uint8_t *uv_base = (uint8_t *)uv_addr;
+    uint8_t *y_base  = (uint8_t *)(uintptr_t)y_addr;
+    uint8_t *uv_base = (uint8_t *)(uintptr_t)uv_addr;
     uint32_t words = w >> 2;
 
     for (uint32_t row = 0; row < h; row++) {
         uint8_t *y_row  = y_base  + row * y_stride;
         uint8_t *uv_row = uv_base + row * uv_stride;
-        if ((row & 7u) == 0u) {
+        if (y_cached && (row & 7u) == 0u) {
             uint32_t strip = (h - row < 8u) ? (h - row) : 8u;
             for (uint32_t s = 0; s < strip; s++) {
-                dcimvac_lines((uint32_t)(y_row + s * y_stride), w);
+                dcimvac_lines((uint32_t)(uintptr_t)(y_row + s * y_stride), w);
             }
             __asm__ volatile ("dsb sy" ::: "memory");
         }
@@ -236,8 +186,8 @@ static void apply_lut_nv16_bw(uint32_t y_addr, uint32_t uv_addr,
             yp[i]  = ny;
             uvp[i] = 0u;
         }
-        dccmvac_lines((uint32_t)y_row, w);
-        dccmvac_lines((uint32_t)uv_row, w);
+        if (y_cached)  dccmvac_lines((uint32_t)(uintptr_t)y_row, w);
+        if (uv_cached) dccmvac_lines((uint32_t)(uintptr_t)uv_row, w);
     }
     __asm__ volatile ("dsb sy" ::: "memory");
 }
@@ -245,9 +195,10 @@ static void apply_lut_nv16_bw(uint32_t y_addr, uint32_t uv_addr,
 static int32_t apply_lut_nv16_fast(uint32_t y_addr, uint32_t uv_addr,
                                    uint32_t w, uint32_t h,
                                    uint32_t y_stride, uint32_t uv_stride,
-                                   const uint32_t yuv_lut[2673]) {
-    uint8_t *y_base  = (uint8_t *)y_addr;
-    uint8_t *uv_base = (uint8_t *)uv_addr;
+                                   int y_cached, int uv_cached,
+                                   const uint32_t *yuv_lut) {
+    uint8_t *y_base  = (uint8_t *)(uintptr_t)y_addr;
+    uint8_t *uv_base = (uint8_t *)(uintptr_t)uv_addr;
     uint32_t pairs = w >> 1;
     uint32_t do_yield = (w >= 2400u) ? 1u : 0u;
     int32_t last_dly_rc = 0x7FFFu;
@@ -256,11 +207,11 @@ static int32_t apply_lut_nv16_fast(uint32_t y_addr, uint32_t uv_addr,
         uint8_t *y_row  = y_base  + row * y_stride;
         uint8_t *uv_row = uv_base + row * uv_stride;
 
-        if ((row & 7u) == 0u) {
+        if ((y_cached || uv_cached) && (row & 7u) == 0u) {
             uint32_t strip = (h - row < 8u) ? (h - row) : 8u;
             for (uint32_t s = 0; s < strip; s++) {
-                dcimvac_lines((uint32_t)(y_row  + s * y_stride), w);
-                dcimvac_lines((uint32_t)(uv_row + s * uv_stride), w);
+                if (y_cached)  dcimvac_lines((uint32_t)(uintptr_t)(y_row  + s * y_stride), w);
+                if (uv_cached) dcimvac_lines((uint32_t)(uintptr_t)(uv_row + s * uv_stride), w);
             }
             __asm__ volatile ("dsb sy" ::: "memory");
         }
@@ -310,8 +261,8 @@ static int32_t apply_lut_nv16_fast(uint32_t y_addr, uint32_t uv_addr,
             uvp[px] = (uint16_t)((ncb_u | (ncr_u << 8)) ^ 0x8080u);
         }
 
-        dccmvac_lines((uint32_t)y_row, w);
-        dccmvac_lines((uint32_t)uv_row, w);
+        if (y_cached)  dccmvac_lines((uint32_t)(uintptr_t)y_row, w);
+        if (uv_cached) dccmvac_lines((uint32_t)(uintptr_t)uv_row, w);
 
         /* Every 64 rows (~16 ms slice on 6000x4000), sleep 4 ms so Live View / UI tasks run! */
         if (do_yield && ((row & 63u) == 63u)) {
@@ -323,70 +274,23 @@ static int32_t apply_lut_nv16_fast(uint32_t y_addr, uint32_t uv_addr,
     return last_dly_rc;
 }
 
-void cdu_lut_hook(uint32_t *p, uint32_t caller_lr) {
-    volatile uint32_t *hdr = LOG_BASE;
-    uint32_t cnt = hdr[1];
-    hdr[0] = 0x4C55543B; /* 'LUT;' v3.6b cooperative yield */
-    hdr[1] = cnt + 1;
-
-    if (!p) return;
-
-    uint32_t ch       = p[0];
-    uint32_t y_addr   = p[1];
-    uint32_t uv_addr  = p[2];
-    uint32_t out_jpeg = p[5];
-    uint32_t w        = p[8];
-    uint32_t h        = p[9];
-    uint32_t y_str    = p[10];
-    uint32_t uv_str   = p[11];
-    uint32_t packed   = p[15];
-    uint32_t sampling = p[17];
-
-    if (out_jpeg == 0x10000000u) {
-        if (w >= 3000u) hdr[2] = 0;
-        return;
-    }
-
-    if (ch != 0u || packed != 0u || sampling != 1u || y_addr < 0x10000000u || uv_addr < 0x10000000u) {
-        return;
-    }
-
-    uint32_t va_mon = *(volatile uint32_t *)0x08BDC310u;
-    uint32_t va_id  = *(volatile uint32_t *)0x08BDC330u;
-    if (va_mon != 1u || va_id >= 5u) {
-        return;
-    }
-
-    uint32_t lut_ptr = ((volatile uint32_t *)0x08A9D47Cu)[va_id];
-    if (!lut_ptr) return;
-    if (*(volatile uint32_t *)(lut_ptr | 0x80000000u) != 0x0001BEEFu) return;
-
-    if (w <= 320u) {
-        if (hdr[2] == y_addr) return;
-        hdr[2] = y_addr;
-    }
-
-    uint32_t *yuv_lut = LUT_YUV;
-    uint32_t is_bw = prepare_lut_tables(lut_ptr, yuv_lut);
-    int32_t dly_rc = 0x7FFFu;
+static int32_t apply_view_fast(uint32_t y_va, uint32_t uv_va,
+                               uint32_t w, uint32_t h,
+                               uint32_t y_stride, uint32_t uv_stride,
+                               int y_cached, int uv_cached,
+                               uint32_t is_bw, const uint32_t *lut_table) {
     if (is_bw) {
-        apply_lut_nv16_bw(y_addr, uv_addr, w, h, y_str, uv_str, (const uint8_t *)yuv_lut);
-    } else {
-        dly_rc = apply_lut_nv16_fast(y_addr, uv_addr, w, h, y_str, uv_str, yuv_lut);
+        apply_lut_nv16_bw(y_va, uv_va, w, h, y_stride, uv_stride,
+                          y_cached, uv_cached, (const uint8_t *)lut_table);
+        return 0x7FFFu;
     }
+    return apply_lut_nv16_fast(y_va, uv_va, w, h, y_stride, uv_stride,
+                               y_cached, uv_cached, lut_table);
+}
 
-    uint32_t gcnt = hdr[3];
-    hdr[3] = gcnt + 1;
-    uint32_t slot = gcnt & 7u;
-    volatile uint32_t *rec = LOG_BASE + 16 + slot * 8;
-    rec[0] = gcnt + 1;
-    rec[1] = w;
-    rec[2] = h;
-    rec[3] = y_addr;
-    rec[4] = va_mon | (((uint32_t)dly_rc & 0xFFFFu) << 16);
-    rec[5] = va_id;
-    rec[6] = lut_ptr;
-    rec[7] = caller_lr;
+void cdu_lut_hook(uint32_t *p, uint32_t caller_lr) {
+    cdu_lut_dispatch(p, caller_lr, LUT_FAST_MAGIC, LUT_YUV,
+                     prepare_lut_tables, apply_view_fast);
 }
 
 __attribute__((naked, section(".text.entry")))

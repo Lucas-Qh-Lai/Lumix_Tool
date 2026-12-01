@@ -144,3 +144,43 @@ test('Runtime.uploadLutSlot works in mock mode and rejects invalid input or unve
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('lut_payloads.json: desktop and Android manifests match and satisfy v3.7 ARM cave invariants', () => {
+  const repoRoot = path.join(__dirname, '..', '..');
+  const desktopPath = path.join(repoRoot, 'app', 'python', 'lut_payloads.json');
+  const androidPath = path.join(repoRoot, 'android', 'src', 'main', 'assets', 'lut_payloads.json');
+
+  const desktopText = fs.readFileSync(desktopPath, 'utf8');
+  const androidText = fs.readFileSync(androidPath, 'utf8');
+  assert.equal(desktopText, androidText, 'desktop and Android lut_payloads.json must stay identical');
+
+  const manifest = JSON.parse(desktopText);
+  assert.equal(manifest.version, '3.7');
+  assert.equal(manifest.payloadAddr, '0x86370000');
+  assert.equal(manifest.hookAddr, '0x868243C0');
+  assert.equal(manifest.hookOrigHex, '2de9f043');
+  assert.equal(manifest.hookPatchHex, '4bf71eb6');
+
+  const MAX_CODE_BYTES = 0x1600; // Must stay strictly before LUT scratch cave at 0x06371600
+  const bins = {};
+  for (const [mode, expectedMagic] of [['fast', '0x4C55543D'], ['lossless', '0x4C55543C']]) {
+    const entry = manifest[mode];
+    assert.equal(entry.magic, expectedMagic);
+    const buf = Buffer.from(entry.base64, 'base64');
+    assert.equal(buf.length, entry.size);
+    assert.ok(buf.length >= 64 && buf.length <= MAX_CODE_BYTES, `${mode} size ${buf.length} out of bounds`);
+    assert.equal(buf.length % 2, 0, `${mode} binary must be halfword-aligned`);
+    // Verify _start prologue & trampoline at 0x86370000:
+    // +0x00: 2de90f50 (push {r0-r3, ip, lr}), +0x04: 7146 (mov r1, lr)
+    // +0x0A: bde80f50 (pop  {r0-r3, ip, lr}), +0x0E: 2de9f043 (orig 0x868243C0 prologue)
+    // +0x12: b4f0d7b1 (b.w  0x868243C4)
+    assert.equal(buf.subarray(0, 6).toString('hex'), '2de90f507146');
+    assert.equal(buf.subarray(10, 22).toString('hex'), 'bde80f502de9f043b4f0d7b1');
+    bins[mode] = buf;
+  }
+  assert.notEqual(
+    bins.fast.subarray(0, 64).toString('hex'),
+    bins.lossless.subarray(0, 64).toString('hex'),
+    'fast and lossless heads must differ so inspect_lut detects mode unambiguously'
+  );
+});
