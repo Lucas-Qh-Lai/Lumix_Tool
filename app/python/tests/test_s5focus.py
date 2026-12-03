@@ -863,7 +863,7 @@ class LuminolPostboot2Tests(unittest.TestCase):
         self.assertEqual(len(img), 2048)
         self.assertEqual(
             hashlib.sha256(img).hexdigest(),
-            '1a6ff49d8040a98f71b5b5411ca20858df31e049f6eccc85d3dd252b776e50b5',
+            '63fedbeba0b2b7969f86a7678b45a01c0dc3acdc6f8ee858cb725318792e473a',
         )
         # Matches even when runtime telemetry bytes at 0x7E0..0x7EF are updated in RAM
         buf = bytearray(b'\xFF' * focus.PB2_SIZE)

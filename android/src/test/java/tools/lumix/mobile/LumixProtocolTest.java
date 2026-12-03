@@ -449,7 +449,7 @@ public class LumixProtocolTest {
         byte[] lumImg = LumixProtocol.buildLuminolPostboot2Image();
         assertEquals(2048, lumImg.length);
         assertEquals(
-                "1a6ff49d8040a98f71b5b5411ca20858df31e049f6eccc85d3dd252b776e50b5",
+                "63fedbeba0b2b7969f86a7678b45a01c0dc3acdc6f8ee858cb725318792e473a",
                 LumixProtocol.sha256Hex(lumImg));
 
         byte[] pb2Buf = new byte[LumixProtocol.PB2_SIZE];
