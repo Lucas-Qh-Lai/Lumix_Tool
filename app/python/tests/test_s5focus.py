@@ -865,9 +865,9 @@ class LuminolPostboot2Tests(unittest.TestCase):
         self.assertEqual(len(img), 2048)
         self.assertEqual(
             hashlib.sha256(img).hexdigest(),
-            '584a9532c1cbffeddc2c7c9748e1e26201c1686df2a2d353a7f8deed9b15efb3',
+            'ba279889f9710b32f3f26c312d4b593e3969cd7a99bc704654785ae69d7ed404',
         )
-        # Verify v3 LOAD header targets 4-byte-aligned Online Manual 0x068A35A4..0x068A35B0
+        # Verify v4 LOAD header targets 4-byte-aligned Online Manual 0x068A35A4..0x068A35B0
         magic, _b0, _b1, dst_s, dst_e, src_s, src_e, _pad = struct.unpack_from('<8I', img, 0)
         self.assertEqual((magic, dst_s, dst_e, src_s, src_e), (0x44414F4C, 0x068A35A4, 0x068A35B0, 0x076E7020, 0x076E702C))
         # Matches even when runtime telemetry bytes at 0x7E0..0x7EF are updated in RAM
@@ -883,6 +883,27 @@ class LuminolPostboot2Tests(unittest.TestCase):
         legacy[0x200] ^= 0xFF
         state_upg, _ = focus.classify_pb2_bytes(bytes(legacy))
         self.assertEqual(state_upg, 'upgrade_luminol')
+
+    def test_luminol_v4_thunk_uses_cached_low_va_except_stage1_destination(self):
+        # Regression for the 2026-12-03 real-hardware freeze: code/state that is
+        # fetched/accessed through the Cached Low-VA must be written through the
+        # matching low alias (0x06xx/0x07xx). High-VA 0x86xx/0x87xx is Uncached,
+        # bypasses L1-D/L2 and leaves stale L2 code lines behind (thunk re-entry).
+        # The Stage-1 blob is executed via the High-VA 0x870FA000 hook, so its
+        # copy destination must stay uncached.
+        img = focus.build_luminol_pb2_image()
+        expected = {
+            0x0FC: 0x068A35A4,  # restore 12 B trampoline
+            0x10C: 0x064759C6,  # soft-key hook site
+            0x118: 0x06642F5C,  # physical-key hook site
+            0x124: 0x076E7200,  # Stage-1 source
+            0x128: 0x870FA000,  # Stage-1 destination (High-VA, executed uncached)
+            0x130: 0x070FC000,  # S5BootstrapEnv clear
+            0x138: 0x07200000,  # S5HP/SVPT state clear
+            0x158: 0x076E77E0,  # install status record
+        }
+        for off, want in expected.items():
+            self.assertEqual(struct.unpack_from('<I', img, off)[0], want, 'literal @0x%03X' % off)
 
     def test_luminol_pure_ram_lifecycle_and_live_active_guard(self):
         self.seed_luminol_camera()

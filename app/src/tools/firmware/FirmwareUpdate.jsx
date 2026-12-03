@@ -64,6 +64,7 @@ export default function FirmwareUpdate({
   onStageFlash = null,
   onVerifyFlash = null,
   onCancelFlash = null,
+  hideLuminol = false,
 } = {}) {
   if (!mobile) return <DesktopFirmwareUpdate device={device} navigate={navigate} />;
   return <MobileFirmwareUpdate
@@ -84,6 +85,7 @@ export default function FirmwareUpdate({
     onStageFlash={onStageFlash}
     onVerifyFlash={onVerifyFlash}
     onCancelFlash={onCancelFlash}
+    hideLuminol={hideLuminol}
   />;
 }
 
@@ -1009,6 +1011,7 @@ function MobileFirmwareUpdate({
   onStageFlash,
   onVerifyFlash,
   onCancelFlash,
+  hideLuminol = false,
 }) {
   const { lang, t } = useI18n();
   const [helpTopic, setHelpTopic] = useState(null); // null | 'warn' | 'checker' | 'bypass' | 'luminol'
@@ -1604,7 +1607,8 @@ function MobileFirmwareUpdate({
       </div>}
     </div>
 
-    {/* Step 3: Flash-Free Luminol Bootstrapper (2 KiB postboot2) */}
+    {/* Step 3: Flash-Free SD Extension bootstrapper (moved to the standalone 一键SD扩展 wizard) */}
+    {!hideLuminol && <>
     <div id="fwLuminolCard" className="white-card">
       <div className="card-head">
         <div className="card-head__left">
@@ -1817,6 +1821,7 @@ function MobileFirmwareUpdate({
         <span>{lumError}</span>
       </div>}
     </div>
+    </>}
 
     {/* Quiet collapsible advanced options & technical report (for power users) */}
     <div className="quiet-footer">

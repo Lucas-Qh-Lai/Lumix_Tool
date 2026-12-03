@@ -182,6 +182,41 @@ ipcMain.handle('copy-firmware-to-sd', async (_event, options) => {
     expectedSha256,
   });
 });
+// One-click SD extension: copy the bundled S5_DK.BIN + MODS/ package to a picked SD root.
+ipcMain.handle('copy-sd-package', async (_event, options) => {
+  const list = Array.isArray(options?.files) ? options.files : [];
+  if (!list.length || list.length > 40) return { ok: false, error: '文件列表无效。' };
+  const files = [];
+  let total = 0;
+  for (const item of list) {
+    const rel = typeof item?.path === 'string' ? item.path.replace(/\\/g, '/') : '';
+    if (!/^(S5_DK\.BIN|MODS\/[A-Za-z0-9_.-]+)$/i.test(rel)) {
+      return { ok: false, error: `文件名无效：${rel || '(empty)'}` };
+    }
+    const b64 = typeof item?.base64 === 'string' ? item.base64 : '';
+    if (!b64 || b64.length > 2 * 1024 * 1024) return { ok: false, error: `文件过大：${rel}` };
+    const buffer = Buffer.from(b64, 'base64');
+    total += buffer.length;
+    if (total > 4 * 1024 * 1024) return { ok: false, error: '文件总大小超出限制。' };
+    files.push({ rel, buffer });
+  }
+  const picked = await dialog.showOpenDialog(win, {
+    title: '选择 SD 卡根目录',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (picked.canceled || !picked.filePaths?.[0]) return { ok: true, canceled: true };
+  const root = picked.filePaths[0];
+  try {
+    for (const file of files) {
+      const target = path.join(root, ...file.rel.split('/'));
+      await fs.promises.mkdir(path.dirname(target), { recursive: true });
+      await fs.promises.writeFile(target, file.buffer);
+    }
+  } catch (error) {
+    return { ok: false, error: error.message || String(error) };
+  }
+  return { ok: true, directory: root, files: files.map(file => file.rel), bytes: total };
+});
 ipcMain.handle('read-file', async (_event, filename) => {
   if (typeof filename !== 'string' || !path.isAbsolute(filename)) throw new Error('无效的文件路径。');
   const stat = await fs.promises.stat(filename);

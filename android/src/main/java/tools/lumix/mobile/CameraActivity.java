@@ -74,6 +74,8 @@ public final class CameraActivity extends Activity {
     private volatile String pendingCopyFwRequestId;
     private volatile String pendingCopyFwSourceUri;
     private volatile String pendingCopyFwExpectedSha;
+    private volatile String pendingSdPackageRequestId;
+    private volatile String pendingSdPackageJson;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -166,6 +168,8 @@ public final class CameraActivity extends Activity {
             finishDumpMemory(result, data);
         } else if (request == MobileView.SAVE_FIRMWARE_SD) {
             finishCopyFirmwareToSd(result, data);
+        } else if (request == MobileView.PICK_SD_TREE) {
+            finishCopySdPackage(result, data);
         }
     }
 
@@ -460,6 +464,42 @@ public final class CameraActivity extends Activity {
                         pendingCopyFwRequestId = null;
                         pendingCopyFwSourceUri = null;
                         pendingCopyFwExpectedSha = null;
+                        JSONObject err = new JSONObject();
+                        putError(err, e);
+                        web.resolve(requestId, err);
+                    }
+                });
+            } catch (Exception e) {
+                JSONObject err = new JSONObject();
+                putError(err, e);
+                runOnUiThread(() -> web.resolve(requestId, err));
+            }
+            return;
+        }
+
+        if ("copySdPackage".equals(method)) {
+            try {
+                JSONObject args = parsePayload(payloadJson);
+                JSONArray files = args.optJSONArray("files");
+                if (files == null || files.length() == 0 || files.length() > 40) {
+                    throw new IllegalArgumentException("文件列表无效。");
+                }
+                final String filesJson = files.toString();
+                runOnUiThread(() -> {
+                    if (pendingSdPackageRequestId != null) {
+                        resolveCanceled(pendingSdPackageRequestId);
+                    }
+                    pendingSdPackageRequestId = requestId;
+                    pendingSdPackageJson = filesJson;
+                    try {
+                        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                        startActivityForResult(pick, MobileView.PICK_SD_TREE);
+                    } catch (Exception e) {
+                        pendingSdPackageRequestId = null;
+                        pendingSdPackageJson = null;
                         JSONObject err = new JSONObject();
                         putError(err, e);
                         web.resolve(requestId, err);
@@ -772,6 +812,110 @@ public final class CameraActivity extends Activity {
             final JSONObject out = res;
             runOnUiThread(() -> web.resolve(reqId, out));
         });
+    }
+
+    private void finishCopySdPackage(int resultCode, Intent data) {
+        final String reqId = pendingSdPackageRequestId;
+        final String filesJson = pendingSdPackageJson;
+        pendingSdPackageRequestId = null;
+        pendingSdPackageJson = null;
+        if (reqId == null) return;
+        Uri treeUri = resultCode == RESULT_OK && data != null ? data.getData() : null;
+        if (treeUri == null) {
+            resolveCanceled(reqId);
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception ignored) {}
+        verifyExecutor.execute(() -> {
+            setKeepScreenOn(true);
+            JSONObject res = new JSONObject();
+            try {
+                JSONArray files = new JSONArray(filesJson);
+                String rootId = DocumentsContract.getTreeDocumentId(treeUri);
+                Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
+                Uri modsDir = null;
+                int bytes = 0;
+                for (int i = 0; i < files.length(); i++) {
+                    JSONObject file = files.getJSONObject(i);
+                    String rel = file.optString("path", "").replace('\\', '/');
+                    String b64 = file.optString("base64", "");
+                    if (b64.isEmpty()) throw new IllegalArgumentException("文件内容为空：" + rel);
+                    Uri parent = rootDoc;
+                    String name;
+                    if ("S5_DK.BIN".equalsIgnoreCase(rel)) {
+                        name = "S5_DK.BIN";
+                    } else if (rel.startsWith("MODS/")) {
+                        name = rel.substring(5);
+                        if (!name.matches("[A-Za-z0-9_.-]{1,64}")) throw new IllegalArgumentException("文件名无效：" + rel);
+                        if (modsDir == null) modsDir = ensureSdDir(treeUri, rootDoc, "MODS");
+                        parent = modsDir;
+                    } else {
+                        throw new IllegalArgumentException("文件名无效：" + rel);
+                    }
+                    byte[] buffer = Base64.decode(b64, Base64.DEFAULT);
+                    if (buffer.length == 0 || buffer.length > 2 * 1024 * 1024) {
+                        throw new IllegalArgumentException("文件大小异常：" + rel);
+                    }
+                    Uri target = ensureSdFile(treeUri, parent, name);
+                    try (OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
+                        if (out == null) throw new Exception("无法写入：" + name);
+                        out.write(buffer);
+                    }
+                    bytes += buffer.length;
+                }
+                res.put("ok", true);
+                res.put("files", files.length());
+                res.put("bytes", bytes);
+            } catch (Exception e) {
+                putError(res, e);
+            } finally {
+                setKeepScreenOn(false);
+            }
+            final JSONObject out = res;
+            runOnUiThread(() -> web.resolve(reqId, out));
+        });
+    }
+
+    private Uri ensureSdDir(Uri treeUri, Uri parent, String name) throws Exception {
+        Uri existing = findSdChild(treeUri, parent, name);
+        if (existing != null) return existing;
+        Uri created = DocumentsContract.createDocument(getContentResolver(), parent,
+                DocumentsContract.Document.MIME_TYPE_DIR, name);
+        if (created == null) throw new Exception("无法创建目录：" + name);
+        return created;
+    }
+
+    private Uri ensureSdFile(Uri treeUri, Uri parent, String name) throws Exception {
+        Uri existing = findSdChild(treeUri, parent, name);
+        if (existing != null) {
+            try {
+                DocumentsContract.deleteDocument(getContentResolver(), existing);
+            } catch (Exception ignored) {}
+        }
+        Uri created = DocumentsContract.createDocument(getContentResolver(), parent,
+                "application/octet-stream", name);
+        if (created == null) throw new Exception("无法创建文件：" + name);
+        return created;
+    }
+
+    private Uri findSdChild(Uri treeUri, Uri parentDoc, String name) {
+        try {
+            String parentId = DocumentsContract.getDocumentId(parentDoc);
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
+            try (Cursor cursor = getContentResolver().query(children,
+                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                    null, null, null)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    if (name.equals(cursor.getString(1))) {
+                        return DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0));
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
     }
 
     private void finishDumpCalibration(int resultCode, Intent data) {

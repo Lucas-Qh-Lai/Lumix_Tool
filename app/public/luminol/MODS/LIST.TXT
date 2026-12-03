@@ -1,0 +1,14 @@
+# Lumix DC-S5 Explicit Mod Startup & Chained Hook Order (FAT32 8.3)
+# ONLY plugins explicitly listed below are loaded (top -> bottom = 1st -> last in hook chain)
+lut17.s5p
+v_patch.s5p
+# Optional / custom suite plugins (uncomment to enable in Luminol):
+# wfm.s5p
+# cinhud.s5p
+# dualiso.s5p
+# sfx.s5p
+# menu_bg.s5p
+# flash.s5p
+# Unstable test plugins (not yet real-hardware verified):
+# lidareye.s5p
+# neontst.s5p

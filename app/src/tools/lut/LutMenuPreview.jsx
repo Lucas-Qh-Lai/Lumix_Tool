@@ -27,11 +27,11 @@ const glyphs = {
   flash: <><path d="M7.5 2 1 13h4l-3 9 9-13H6z" /><path d="M10 12q6-9 13 0-7 9-13 0z" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="16.5" cy="12" r="2" /></>,
 };
 
-function Glyph({ name }) {
+export function Glyph({ name }) {
   return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{glyphs[name]}</svg>;
 }
 
-function MenuRail({ icons, active }) {
+export function MenuRail({ icons, active }) {
   return <div className="s5-screen__rail">
     {icons.map(icon => <span key={icon} className={icon === active ? 'is-active' : undefined}>
       <Glyph name={icon} />
@@ -39,7 +39,7 @@ function MenuRail({ icons, active }) {
   </div>;
 }
 
-function MenuRows({ rows, active, values = [] }) {
+export function MenuRows({ rows, active, values = [] }) {
   return <div className="s5-screen__rows">
     {rows.map((item, index) => <div key={item} className={'s5-screen__row' + (index === active ? ' is-selected' : '')}>
       <span>{item}</span>{values[index] && <span className="s5-screen__value">{values[index]}</span>}
@@ -47,7 +47,7 @@ function MenuRows({ rows, active, values = [] }) {
   </div>;
 }
 
-function MenuHeading({ children }) {
+export function MenuHeading({ children }) {
   return <div className="s5-screen__heading"><span>{children}</span><i className="s5-screen__battery" /></div>;
 }
 

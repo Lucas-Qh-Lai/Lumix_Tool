@@ -21,6 +21,7 @@ final class MobileView extends WebView {
     static final int SAVE_CALIBRATION_ZIP = 4;
     static final int SAVE_RAM_DUMP = 5;
     static final int SAVE_FIRMWARE_SD = 6;
+    static final int PICK_SD_TREE = 7;
 
     interface RpcHandler {
         void onInvoke(String requestId, String method, String payloadJson);

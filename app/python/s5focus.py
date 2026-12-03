@@ -247,7 +247,9 @@ OPTB_B64 = (
     "////////////////////////////AQAAAAAAAAAAAAAAAAAAAP////////////////////8="
 )
 
-# Luminol postboot2 v3 bootstrapper (2 KiB LOAD container @ 0x076E7000 -> hooks Online Manual
+# Luminol postboot2 v4 bootstrapper (2 KiB LOAD container @ 0x076E7000 -> hooks Online Manual
+# v4 fix: all Cached Low-VA code/state writes go through 0x06xx/0x07xx (High-VA is Uncached and
+# bypasses L2; writing code through it leaves stale L2 lines -> thunk re-entry/freeze).
 # 0x068A35A6 once via 4-byte-aligned 12 B copy @ 0x068A35A4..0x068A35B0, installs 984 B Stage-1
 # loader @ 0x070FA000 + 2 key hooks 0x064759C6/0x06642F5C + zeroes BOOT_ENV/APP_STATE while
 # preserving warm-reboot S5BootGuard, restores 0x068A35A4..0x068A35B0 to stock, and returns to
@@ -257,9 +259,9 @@ LUMINOL_PB2_B64 = (
     "YEJgg2AzTCCIM0mIQkHRYIgySYhCPdExTSiIMUmIQjjRaIgwSYhCNNEwSDBJMUoDaAtgBDAEMQQ6"
     "+dEAIy5JLkoLYAQxBDr70S1JLUoLYAQxBDr70QhoK06wQgPQC2BLYItgy2AQMShKC2AEMQQ6+9En"
     "SCdJIIBhgCdIJ0kogGmAJ0wnSAEhJ0ogYGFgoWDiYAbgIkwjSAEhJEogYGFgomAjS5hHI0uYRwAg"
-    "B+4RD7/zT4+/82+Pvej/UN/4APCnNYoGpDWKhtXncLUORgVGqSAb9sZZR4bN8QAAW/4AAFwvZIZ8"
-    "8AAA4f4AAABybocAoA+H2AMAAADAD4cAQAAAAAAghwAgAABTNUJH8C8AAITwAAAb0wAAt/IAACLa"
-    "AADgd26HTFVNMQCgDwfRugAAd/9ABicAQQb/////////////////////////////////////////"
+    "B+4RD7/zT4+/82+Pvej/UN/4APCnNYoGpDWKBtXncLUORgVGqSAb9sZZRwbN8QAAW/4AAFwvZAZ8"
+    "8AAA4f4AAABybgcAoA+H2AMAAADADwcAQAAAAAAgBwAgAABTNUJH8C8AAITwAAAb0wAAt/IAACLa"
+    "AADgd24HTFVNMQCgDwfRugAAd/9ABicAQQb/////////////////////////////////////////"
     "////////////////////////////////////////////////////////////////////////////"
     "//////////////////////////////////////////////////////////////////////////8Q"
     "tQRGILFDaAErAdEA8Gz4IEa96BBASfUzmyDwHwMfMQFEIfAfAb/zT4+LQgLTv/NPj3BHB+46PyAz"

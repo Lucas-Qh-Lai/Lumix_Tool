@@ -4,13 +4,15 @@ import { ConfigProvider, theme } from 'antd';
 import {
   ArrowLeftOutlined, BgColorsOutlined, CheckCircleFilled, CloudSyncOutlined, CloudUploadOutlined,
   DatabaseOutlined, DownOutlined, DownloadOutlined, EditOutlined, ExpandOutlined, FolderOpenOutlined,
-  GithubOutlined, GlobalOutlined, PauseOutlined, PlayCircleOutlined,
+  GithubOutlined, GlobalOutlined, LockOutlined, PauseOutlined, PlayCircleOutlined, QuestionCircleOutlined,
   ReloadOutlined, RightOutlined, SafetyCertificateOutlined, ScanOutlined, SettingOutlined,
-  SoundOutlined, StarOutlined, UndoOutlined, UsbOutlined, WarningOutlined,
+  SoundOutlined, StarOutlined, ThunderboltOutlined, UndoOutlined, UsbOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import OpenGate from './tools/OpenGate';
 import LutDirect from './tools/lut/LutDirect';
 import FirmwareUpdate from './tools/firmware/FirmwareUpdate';
+import SdExtensionWizard from './tools/sdext/SdExtensionWizard';
+import FactoryRestoreWizard from './tools/restore/FactoryRestoreWizard';
 import Memory from './tools/memory/Memory';
 import { decodeAudio, MAX_SECONDS } from './tools/focus-sound/audio.mjs';
 import Waveform from './tools/focus-sound/Waveform';
@@ -34,28 +36,44 @@ export default function MobileApp({ initialLang = null, initialModel = null } = 
   </I18nProvider>;
 }
 
+/* Screenshot / docs preview entry: ?preview=home | sdext-3 | restore-2 */
+function readPreview() {
+  try {
+    const value = new URLSearchParams(globalThis.location?.search || '').get('preview');
+    if (!value) return null;
+    if (value === 'home') return { page: null, step: 1 };
+    const [tool, stepText] = value.split('-');
+    if (tool === 'sdext' || tool === 'restore') return { page: tool, step: Math.max(1, Number(stepText) || 1) };
+  } catch { /* ignore */ }
+  return null;
+}
+
 function MobileAppShell() {
   const { lang, setLang, t } = useI18n();
   const { model: cameraModel } = useCameraModel();
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const modelPickerOpenRef = useRef(false);
   modelPickerOpenRef.current = modelPickerOpen;
-  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.4';
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.5';
   const writeLabel = t('status.busy');
   const keepAwakeHint = t('mobile.audio.keepAwake');
   const restartHint = t('mobile.audio.restartHint');
   const [lutView, setLutView] = useState(() => globalThis.history?.state?.lutView?.page || 'home');
+  const [previewNav] = useState(readPreview);
   const pages = {
     camera: t('nav.connection'),
     lut: t(lutView === 'guide' ? 'lut.guideTitle' : lutView === 'transfer' ? 'lut.transferTitle' : 'mobile.home.lutTitle'),
     formats: t('mobile.home.formatsTitle'),
     audio: t('mobile.home.audioTitle'),
+    sdext: t('mobile.home.sdextTitle'),
     firmware: t('mobile.home.firmwareTitle'),
     memory: t('mobile.home.memoryTitle'),
+    restore: t('mobile.home.restoreTitle'),
     settings: t('settings.title'),
   };
 
-  const [page, setPage] = useState(() => (typeof history !== 'undefined' ? history.state?.tool : null) || null);
+  const [page, setPage] = useState(() => previewNav?.page ?? ((typeof history !== 'undefined' ? history.state?.tool : null) || null));
+  const [homeHelp, setHomeHelp] = useState(null);
   const [lutSession, setLutSession] = useState(page === 'lut' ? 1 : 0);
   const [lutPending, setLutPending] = useState(false);
   const lutBack = useRef(null);
@@ -164,6 +182,33 @@ function MobileAppShell() {
       }
     }
   }, [stopPreview, t]);
+
+  const sdSetRam = useCallback(enable => runExclusive(
+    enable ? t('fw.lumRamEnablingLabel') : t('fw.lumRamRestoringLabel'),
+    () => invokeNative('setLuminolRam', { enable }),
+  ), [runExclusive, t]);
+
+  const sdStage = useCallback(({ action }) => runExclusive(
+    t('fw.lumStagingLabel'),
+    () => invokeNative('stageFlashUnlock', { action, cinema: false, profile: 'luminol' }),
+  ), [runExclusive, t]);
+
+  const sdVerify = useCallback(({ action }) => runExclusive(
+    t('fw.lumVerifyingLabel'),
+    () => invokeNative('verifyFlashUnlock', { action, cinema: false, profile: 'luminol' }),
+  ), [runExclusive, t]);
+
+  const sdCancel = useCallback(() => runExclusive(
+    t('fw.lumCancellingLabel'),
+    () => invokeNative('cancelFlashUnlock'),
+  ), [runExclusive, t]);
+
+  const copySdPackage = useCallback(async files => {
+    if (typeof window !== 'undefined' && typeof window.api?.copySdPackage === 'function') {
+      return window.api.copySdPackage({ files });
+    }
+    return invokeNative('copySdPackage', { files });
+  }, []);
 
   useEffect(() => {
     void refreshDevice(false);
@@ -416,6 +461,7 @@ function MobileAppShell() {
                 id="btnCameraModelSwitcher"
                 type="button"
                 className={'hero-tag hero-tag--btn' + (cameraConnected ? ' is-live' : '')}
+                style={cameraConnected ? { background: '#2563eb', borderColor: '#2563eb', color: '#ffffff' } : undefined}
                 aria-label={t('model.switchAria')}
                 aria-haspopup="dialog"
                 aria-expanded={modelPickerOpen}
@@ -431,47 +477,85 @@ function MobileAppShell() {
             <div className="hero-card__visual" aria-hidden="true" style={{ backgroundImage: `url(${cameraModel.frontImage})` }} />
           </div>
 
-          <div className="menu-card">
-            {cameraModel.mobileTools.includes('lut') && <MenuEntry
-              id="lut"
-              icon={<BgColorsOutlined />}
-              title={t('mobile.home.lutTitle')}
-              subtitle={t('mobile.home.lutSub')}
-              badge={device?.lut?.enabled ? t('mobile.home.lutBadge') : null}
-              openTool={openTool}
-            />}
-            {cameraModel.mobileTools.includes('formats') && <MenuEntry
-              id="formats"
-              icon={<ExpandOutlined />}
-              title={t('mobile.home.formatsTitle')}
-              subtitle={t('mobile.home.formatsSub')}
-              badge={device?.unlock?.unlocked ? t('mobile.home.formatsBadge') : null}
-              openTool={openTool}
-            />}
-            {cameraModel.mobileTools.includes('audio') && <MenuEntry
-              id="audio"
-              icon={<SoundOutlined />}
-              title={t('mobile.home.audioTitle')}
-              subtitle={t('mobile.home.audioSub')}
-              badge={live.length ? t('mobile.home.audioBadge', { count: live.length }) : null}
-              openTool={openTool}
-            />}
-            {cameraModel.mobileTools.includes('firmware') && <MenuEntry
-              id="firmware"
-              icon={<SafetyCertificateOutlined />}
-              title={t('mobile.home.firmwareTitle')}
-              subtitle={t('mobile.home.firmwareSub')}
-              badge={device?.updateBypass?.readyToFlash ? t('mobile.home.firmwareBadge') : null}
-              openTool={openTool}
-            />}
-            {cameraModel.mobileTools.includes('memory') && <MenuEntry
-              id="memory"
-              icon={<DatabaseOutlined />}
-              title={t('mobile.home.memoryTitle')}
-              subtitle={t('mobile.home.memorySub')}
-              openTool={openTool}
-            />}
-          </div>
+          <section className="home-section" aria-labelledby="homeSafeTitle">
+            <header className="home-section__head">
+              <h2 id="homeSafeTitle">{t('mobile.home.safeTitle')}</h2>
+              <button type="button" className="m-help-btn" aria-label={t('mobile.home.safeTitle')} onClick={() => setHomeHelp('safe')}>
+                <QuestionCircleOutlined />
+              </button>
+            </header>
+            <div className="menu-card">
+              {cameraModel.mobileTools.includes('lut') && <MenuEntry
+                id="lut"
+                icon={<BgColorsOutlined />}
+                title={t('mobile.home.lutTitle')}
+                subtitle={t('mobile.home.lutSub')}
+                badge={device?.lut?.enabled ? t('mobile.home.lutBadge') : null}
+                openTool={openTool}
+              />}
+              {cameraModel.mobileTools.includes('formats') && <MenuEntry
+                id="formats"
+                icon={<ExpandOutlined />}
+                title={t('mobile.home.formatsTitle')}
+                subtitle={t('mobile.home.formatsSub')}
+                badge={device?.unlock?.unlocked ? t('mobile.home.formatsBadge') : null}
+                openTool={openTool}
+              />}
+              {cameraModel.mobileTools.includes('audio') && <MenuEntry
+                id="audio"
+                icon={<SoundOutlined />}
+                title={t('mobile.home.audioTitle')}
+                subtitle={t('mobile.home.audioSub')}
+                badge={live.length ? t('mobile.home.audioBadge', { count: live.length }) : null}
+                openTool={openTool}
+              />}
+            </div>
+          </section>
+
+          <section className="home-section" aria-labelledby="homeRiskTitle">
+            <header className="home-section__head home-section__head--risk">
+              <h2 id="homeRiskTitle">{t('mobile.home.riskTitle')}</h2>
+              <button type="button" className="m-help-btn" aria-label={t('mobile.home.riskTitle')} onClick={() => setHomeHelp('risk')}>
+                <QuestionCircleOutlined />
+              </button>
+            </header>
+            <div className="menu-card">
+              <MenuEntry
+                id="sdext"
+                icon={<ThunderboltOutlined />}
+                title={t('mobile.home.sdextTitle')}
+                subtitle={t('mobile.home.sdextSub')}
+                badge={device?.unlock?.permanentLuminol
+                  ? t('mobile.home.sdextOn')
+                  : device?.unlock?.ramLuminolState === 'active'
+                    ? t('mobile.home.sdextRunning')
+                    : t('mobile.home.sdextBadge')}
+                openTool={openTool}
+              />
+              {cameraModel.mobileTools.includes('firmware') && <MenuEntry
+                id="firmware"
+                icon={<SafetyCertificateOutlined />}
+                title={t('mobile.home.firmwareTitle')}
+                subtitle={t('mobile.home.firmwareSub')}
+                badge={device?.updateBypass?.readyToFlash ? t('mobile.home.firmwareBadge') : null}
+                openTool={openTool}
+              />}
+              {cameraModel.mobileTools.includes('memory') && <MenuEntry
+                id="memory"
+                icon={<DatabaseOutlined />}
+                title={t('mobile.home.calTitle')}
+                subtitle={t('mobile.home.calSub')}
+                openTool={openTool}
+              />}
+              <MenuEntry
+                id="restore"
+                icon={<UndoOutlined />}
+                title={t('mobile.home.restoreTitle')}
+                subtitle={t('mobile.home.restoreSub')}
+                openTool={openTool}
+              />
+            </div>
+          </section>
 
           <div className="menu-card">
             <button id="btnSupportAuthor" type="button" className="menu-item" onClick={handleSupportAuthor}>
@@ -492,6 +576,19 @@ function MobileAppShell() {
             <span>{linkError}</span>
           </div>}
         </nav>}
+
+        {homeHelp && <div className="m-help-overlay" role="dialog" aria-modal="true" onClick={() => setHomeHelp(null)}>
+          <div className="m-help-sheet" onClick={event => event.stopPropagation()}>
+            <div className="m-help-sheet__head">
+              <strong>{homeHelp === 'safe' ? t('mobile.home.safeTitle') : t('mobile.home.riskTitle')}</strong>
+              <button type="button" className="m-help-close" aria-label={t('lut.done')} onClick={() => setHomeHelp(null)}>
+                <ArrowLeftOutlined style={{ transform: 'rotate(90deg)' }} />
+              </button>
+            </div>
+            <p className="m-help-body">{homeHelp === 'safe' ? t('mobile.home.safeHelp') : t('mobile.home.riskHelp')}</p>
+            <button type="button" className="primary-btn" style={{ marginTop: 16 }} onClick={() => setHomeHelp(null)}>{t('wiz.gotIt')}</button>
+          </div>
+        </div>}
 
         {/* 连接相机页 */}
         {page === 'camera' && <section className="stack">
@@ -611,6 +708,7 @@ function MobileAppShell() {
             t('fw.lumCancellingLabel'),
             () => invokeNative('cancelFlashUnlock'),
           )}
+          hideLuminol
         />}
 
         {/* 内存诊断与校准备份页 */}
@@ -635,6 +733,32 @@ function MobileAppShell() {
             () => invokeNative('scanMemory'),
           )}
           onExportMemory={version => invokeNative('exportMemory', { version })}
+        />}
+
+        {/* 一键SD扩展 · 全屏引导 */}
+        {page === 'sdext' && <SdExtensionWizard
+          device={device}
+          checking={checking}
+          busy={isBusy}
+          onClose={goBack}
+          onOpenConnect={() => openTool('camera')}
+          onRefresh={refreshDevice}
+          onSetRam={sdSetRam}
+          onStage={sdStage}
+          onVerify={sdVerify}
+          onCancel={sdCancel}
+          onCopySd={copySdPackage}
+          initialStep={previewNav?.page === 'sdext' ? previewNav.step : 1}
+          preview={!!previewNav}
+        />}
+
+        {/* 恢复原厂 · 全屏引导 */}
+        {page === 'restore' && <FactoryRestoreWizard
+          onClose={goBack}
+          onPickFirmware={() => invokeNative('pickFirmware')}
+          onVerifyFirmware={opts => invokeNative('verifyFirmware', opts)}
+          onCopyFirmwareToSd={opts => invokeNative('copyFirmwareToSd', opts)}
+          initialStep={previewNav?.page === 'restore' ? previewNav.step : 1}
         />}
 
         {/* 设置页 */}
