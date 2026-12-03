@@ -250,19 +250,18 @@ public final class LumixProtocol {
             "////////////////////////////////////////////////////////////////////////////" +
             "////////////////////////////AQAAAAAAAAAAAAAAAAAAAP////////////////////8=";
 
-    // Luminol postboot2 bootstrapper v2 (2 KiB LOAD container @ 0x076E7000 -> hooks physical key gate
-    // 0x066BFD22 via 4-byte-aligned 12 B LOAD copy at 0x066BFD20..0x066BFD2C, installs 984 B Stage-1
-    // loader @ 0x070FA000 + 2 key hooks 0x064759C6/0x06642F5C + zeroes BOOT_ENV/APP_STATE while
-    // preserving warm-reboot S5BootGuard, then restores 0x066BFD20..0x066BFD2C to stock).
+    // Luminol postboot2 bootstrapper (2 KiB LOAD container @ 0x076E7000 -> hooks 0x06643680 once,
+    // installs 984 B Stage-1 loader @ 0x070FA000 + 2 key hooks 0x064759C6/0x06642F5C + zeroes
+    // BOOT_ENV/APP_STATE while preserving warm-reboot S5BootGuard, then restores 0x06643680 to stock).
     private static final String LUMINOL_PB2_B64 =
-            "TE9BRABwPAsAcDwLIP1rBiz9awYgcG4HLHBuB/////8Qvd/4BPAAvy1wbgct6f9QOkg7STtKPEsB" +
-            "YEJgg2A7TCCIO0mIQlHRYIg6SYhCTdE5TSiIOUmIQkjRaIg4SYhCRNE4SDhJOUoDaAtgBDAEMQQ6" +
-            "+dEAIzZJNkoLYAQxBDr70TVJNUoLYAQxBDr70QhoM06wQgPQC2BLYItgy2AQMTBKC2AEMQQ6+9Ev" +
-            "SC9JIIBhgC9IL0kogGmAL0wvSAEhL0ogYGFgoWDiYC5LmEcuS5hHACAH7hEPv/NPj7/zb4+96P9Q" +
-            "3/gA8KWjDwciTCNIASEmSiBgYWCiYCJLmEciS5hHACAH7hEPv/NPj7/zb4+96P9Q3/gA8CP9awYg" +
-            "/WuGEL3+SIFq/ykD0UBqxllHhs3xAABb/gAAXC9khnzwAADh/gAAAHJuhwCgD4fYAwAAAMAPhwBA" +
-            "AAAAACCHACAAAFM1QkfwLwAAhPAAABvTAAC38gAAItoAAOB3bodMVU0xAKAPB3f/QAYnAEEG0boA" +
-            "AP//////////////////////////////////////////////////////////////////////////" +
+            "TE9BRABwPAsAcDwLgDZkBog2ZAYgcG4HKHBuB//////f+ADwKXBuBy3p/1A5SDpJOkoBYEJgOkwg" +
+            "iDpJiEJR0WCIOUmIQk3ROE0oiDhJiEJI0WiIN0mIQkTRN0g3SThKA2gLYAQwBDEEOvnRACM1STVK" +
+            "C2AEMQQ6+9E0STRKC2AEMQQ6+9EIaDJOsEID0AtgS2CLYMtgEDEvSgtgBDEEOvvRLkguSSCAYYAu" +
+            "SC5JKIBpgC5MLkgBIS5KIGBhYKFg4mAtS5hHLUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APABoA8H" +
+            "IUwiSAEhJUogYGFgomAhS5hHIUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APCBNmQGgDZkhn+1BABq" +
+            "0CBoxllHhs3xAABb/gAAXC9khnzwAADh/gAAAHJuhwCgD4fYAwAAAMAPhwBAAAAAACCHACAAAFM1" +
+            "QkfwLwAAhPAAABvTAAC38gAAItoAAOB3bodMVU0xAKAPB3f/QAYnAEEG0boAAP//////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
             "//////////////////////////////////////////////////////////////////////////8Q" +
             "tQRGILFDaAErAdEA8Gz4IEa96BBASfUzmyDwHwMfMQFEIfAfAb/zT4+LQgLTv/NPj3BHB+46PyAz" +
             "9ucg8B8DHzEBRCHwHwG/80+Pi0IC07/zT49wRwfuPj8gM/bnCLX/99v/ACMH7hE/B+4VPwfu1T+/" +
@@ -307,9 +306,6 @@ public final class LumixProtocol {
             {0x864759CAL, 0xE11BL, -1L},
             {0x86642F5AL, 0x66A0L, -1L},
             {0x86642F60L, 0xB978L, -1L},
-            {0x866BFD20L, 0xBD10L, -1L},
-            {0x866BFD22L, 0x48FEL, 0xF8DFL},
-            {0x866BFD2CL, 0xB118L, -1L},
     };
 
     // Real-Time JPEG Direct-Output 3D LUT (RAM-only, MC801 FW 2.9 verified)
@@ -1165,15 +1161,7 @@ public final class LumixProtocol {
                     break;
                 }
             }
-            boolean lumPrefixMatch = true;
-            for (int i = 0; i < 0x0C; i++) {
-                if (buf[i] != lumImg[i]) {
-                    lumPrefixMatch = false;
-                    break;
-                }
-            }
-            boolean lumTagMatch = buf[0x7E0] == 'L' && buf[0x7E1] == 'U' && buf[0x7E2] == 'M' && buf[0x7E3] == '1';
-            if (lumHdrMatch || (lumPrefixMatch && lumTagMatch)) {
+            if (lumHdrMatch) {
                 return new String[]{"upgrade_luminol", digest};
             }
         }
