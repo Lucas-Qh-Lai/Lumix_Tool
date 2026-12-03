@@ -680,6 +680,7 @@ class Runtime {
       strict: options?.strict === true,
       requireGate: options?.requireGate === true,
       requireUnlockSwitches: options?.requireUnlockSwitches === true,
+      allowRestricted: options?.allowRestricted === true,
       allowPartitions: Array.isArray(options?.allowPartitions) ? options.allowPartitions : [],
       lang: typeof options?.lang === 'string' ? options.lang : 'zh',
     });

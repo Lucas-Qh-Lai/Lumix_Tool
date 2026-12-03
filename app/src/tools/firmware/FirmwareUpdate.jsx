@@ -82,6 +82,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
   // --- Safe Update .bin verifier state (offline, generic anti-brick by default) ---
   const [strictMode, setStrictMode] = useState(false);
   const [requireGate, setRequireGate] = useState(false);
+  const [allowRestricted, setAllowRestricted] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState('');
@@ -105,7 +106,13 @@ function DesktopFirmwareUpdate({ device, navigate }) {
   const working = busy?.tool === 'firmware-update';
   const actionDisabled = !!locked || working;
 
-  async function runVerify(filePath, strict = strictMode, meta = null, needGate = requireGate) {
+  async function runVerify(
+    filePath,
+    strict = strictMode,
+    meta = null,
+    needGate = requireGate,
+    allowRestr = allowRestricted,
+  ) {
     if (!api?.verifyFirmware || !filePath || verifying) return;
     setVerifying(true);
     setVerifyError('');
@@ -113,7 +120,12 @@ function DesktopFirmwareUpdate({ device, navigate }) {
     setCopySdError('');
     if (meta) setSelectedFile(meta);
     try {
-      const res = await api.verifyFirmware(filePath, { strict, requireGate: needGate, lang });
+      const res = await api.verifyFirmware(filePath, {
+        strict,
+        requireGate: needGate,
+        allowRestricted: allowRestr,
+        lang,
+      });
       if (!res?.ok) {
         setVerifyResult(null);
         setVerifyError(res?.error || t('fw.verifyFailed'));
@@ -134,7 +146,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
     try {
       const picked = await api.pickFirmware();
       if (!picked?.path) return;
-      await runVerify(picked.path, strictMode, picked, requireGate);
+      await runVerify(picked.path, strictMode, picked, requireGate, allowRestricted);
     } catch (err) {
       setVerifyError(err.message || String(err));
     }
@@ -151,14 +163,20 @@ function DesktopFirmwareUpdate({ device, navigate }) {
       setVerifyError(t('fw.dropPathError'));
       return;
     }
-    await runVerify(filePath, strictMode, { path: filePath, name: file.name, size: file.size }, requireGate);
+    await runVerify(
+      filePath,
+      strictMode,
+      { path: filePath, name: file.name, size: file.size },
+      requireGate,
+      allowRestricted,
+    );
   }
 
   async function handleToggleStrict(event) {
     const next = event.target.checked;
     setStrictMode(next);
     if (selectedFile?.path && !verifying) {
-      await runVerify(selectedFile.path, next, selectedFile, requireGate);
+      await runVerify(selectedFile.path, next, selectedFile, requireGate, allowRestricted);
     }
   }
 
@@ -166,7 +184,15 @@ function DesktopFirmwareUpdate({ device, navigate }) {
     const next = event.target.checked;
     setRequireGate(next);
     if (selectedFile?.path && !verifying) {
-      await runVerify(selectedFile.path, strictMode, selectedFile, next);
+      await runVerify(selectedFile.path, strictMode, selectedFile, next, allowRestricted);
+    }
+  }
+
+  async function handleToggleAllowRestricted(event) {
+    const next = event.target.checked;
+    setAllowRestricted(next);
+    if (selectedFile?.path && !verifying) {
+      await runVerify(selectedFile.path, strictMode, selectedFile, requireGate, next);
     }
   }
 
@@ -300,7 +326,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
             id="btnReverifyFirmware"
             icon={<ReloadOutlined />}
             disabled={verifying}
-            onClick={() => runVerify(selectedFile.path, strictMode, selectedFile, requireGate)}
+            onClick={() => runVerify(selectedFile.path, strictMode, selectedFile, requireGate, allowRestricted)}
           >
             {t('fw.reverify')}
           </Button>}
@@ -324,6 +350,14 @@ function DesktopFirmwareUpdate({ device, navigate }) {
             onChange={handleToggleRequireGate}
           >
             {t('fw.requireGate')}
+          </Checkbox>
+          <Checkbox
+            id="chkAllowRestricted"
+            checked={allowRestricted}
+            disabled={verifying}
+            onChange={handleToggleAllowRestricted}
+          >
+            {t('fw.allowRestricted')}
           </Checkbox>
         </Space>
         <Text type="secondary" style={{ fontSize: 12 }}>{t('fw.checkerNote')}</Text>
@@ -410,7 +444,11 @@ function DesktopFirmwareUpdate({ device, navigate }) {
         <Descriptions column={2} size="small" bordered style={{ marginTop: 14 }} items={[
           { key: 'file', label: t('fw.metaFile'), children: verifyResult.file.name || '—' },
           { key: 'size', label: t('fw.metaSize'), children: formatBytes(verifyResult.file.size) },
-          { key: 'model', label: t('fw.metaModel'), children: `${verifyDesc.model || '—'} · ${verifyDesc.versionText || '—'}${verifyDesc.versionBcd ? ` (${verifyDesc.versionBcd})` : ''}` },
+          {
+            key: 'model',
+            label: t('fw.metaModel'),
+            children: `${verifyDesc.model || '—'} · ${verifyDesc.versionText || '—'}${verifyDesc.versionBcd ? ` (${verifyDesc.versionBcd})` : ''}${verifyDesc.bodyVersionText && verifyDesc.bodyVersionBcd !== verifyDesc.versionBcd ? ` · ${t('fw.bodyVerLabel')} ${verifyDesc.bodyVersionText}${verifyDesc.bodyVersionBcd ? ` (${verifyDesc.bodyVersionBcd})` : ''}` : ''}`,
+          },
           { key: 'crc', label: t('fw.metaCrc'), children: <Text code>{verifyDesc.crc32 || '—'}</Text> },
           {
             key: 'stock',
@@ -428,8 +466,10 @@ function DesktopFirmwareUpdate({ device, navigate }) {
             key: 'gate',
             label: t('fw.metaGate'),
             children: verifyDesc.hasInCameraGate
-              ? <Tag color={verifyDesc.inCameraGateId === 'v1-legacy' ? 'warning' : 'success'}>
-                  {t('fw.gateInstalled', { addr: verifyDesc.inCameraGateTarget })}{verifyDesc.inCameraGateId ? ` (${verifyDesc.inCameraGateId})` : ''}
+              ? <Tag color={verifyDesc.inCameraGateId === 'v1-legacy' || verifyDesc.inCameraGateId === 'unknown' ? 'warning' : 'success'}>
+                  {verifyDesc.inCameraGateId === 'unknown'
+                    ? t('fw.gateUnknown', { addr: verifyDesc.inCameraGateTarget })
+                    : `${t('fw.gateInstalled', { addr: verifyDesc.inCameraGateTarget })}${verifyDesc.inCameraGateId ? ` (${verifyDesc.inCameraGateId})` : ''}`}
                 </Tag>
               : <Tag color={verifyResult.requireGate ? 'error' : 'default'}>{t('fw.gateAbsent')}</Tag>,
           },
@@ -618,6 +658,7 @@ function MobileFirmwareUpdate({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [strictMode, setStrictMode] = useState(false);
   const [requireGate, setRequireGate] = useState(false);
+  const [allowRestricted, setAllowRestricted] = useState(false);
   const [selectedFile, setSelectedFile] = useState(initialVerifyResult?.file || null);
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState('');
@@ -642,7 +683,12 @@ function MobileFirmwareUpdate({
     ? Math.min(100, Math.round((progress.done / progress.total) * 100))
     : 0;
 
-  async function runVerify(fileMeta, strict = strictMode, needGate = requireGate) {
+  async function runVerify(
+    fileMeta,
+    strict = strictMode,
+    needGate = requireGate,
+    allowRestr = allowRestricted,
+  ) {
     const uri = fileMeta?.uri || fileMeta?.path;
     if (!onVerifyFirmware || !uri || verifying) return;
     setVerifying(true);
@@ -656,6 +702,7 @@ function MobileFirmwareUpdate({
         name: fileMeta.name || '',
         strict,
         requireGate: needGate,
+        allowRestricted: allowRestr,
         lang,
       });
       if (!res?.ok) {
@@ -686,7 +733,7 @@ function MobileFirmwareUpdate({
         setVerifyError(picked.error || t('fw.verifyFailed'));
         return;
       }
-      await runVerify(picked, strictMode, requireGate);
+      await runVerify(picked, strictMode, requireGate, allowRestricted);
     } catch (err) {
       setVerifyError(err.message || String(err));
     }
@@ -696,7 +743,7 @@ function MobileFirmwareUpdate({
     const next = event.target.checked;
     setStrictMode(next);
     if ((selectedFile?.uri || selectedFile?.path) && !verifying) {
-      await runVerify(selectedFile, next, requireGate);
+      await runVerify(selectedFile, next, requireGate, allowRestricted);
     }
   }
 
@@ -704,7 +751,15 @@ function MobileFirmwareUpdate({
     const next = event.target.checked;
     setRequireGate(next);
     if ((selectedFile?.uri || selectedFile?.path) && !verifying) {
-      await runVerify(selectedFile, strictMode, next);
+      await runVerify(selectedFile, strictMode, next, allowRestricted);
+    }
+  }
+
+  async function handleToggleAllowRestricted(event) {
+    const next = event.target.checked;
+    setAllowRestricted(next);
+    if ((selectedFile?.uri || selectedFile?.path) && !verifying) {
+      await runVerify(selectedFile, strictMode, requireGate, next);
     }
   }
 
@@ -1061,6 +1116,10 @@ function MobileFirmwareUpdate({
           <label className="m-check-row">
             <input id="chkRequireGate" type="checkbox" checked={requireGate} disabled={verifying} onChange={handleToggleRequireGate} />
             <span>{t('fw.requireGate')}</span>
+          </label>
+          <label className="m-check-row">
+            <input id="chkAllowRestricted" type="checkbox" checked={allowRestricted} disabled={verifying} onChange={handleToggleAllowRestricted} />
+            <span>{t('fw.allowRestricted')}</span>
           </label>
         </div>
 

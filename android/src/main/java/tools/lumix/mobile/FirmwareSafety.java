@@ -73,6 +73,7 @@ public final class FirmwareSafety {
     }
 
     public static final GateSpec[] KNOWN_GATES = {
+            new GateSpec("v2.1", 5224, "592421bf06e434da079623a1dba3c44259d3acd6ccdf3c3a1016778d7d9f5668", false),
             new GateSpec("v2", 5144, "ef2559ce686d67843234b2c1ea8f4ebaf6a0fe452d1588df4466b4073b4951e1", false),
             new GateSpec("v1-legacy", 1340, "7633946aebd3b5dc166708b5920f52f97b685f8ba005a208f469c83fb3a990f1", true),
     };
@@ -203,7 +204,8 @@ public final class FirmwareSafety {
     }
 
     private static final ProtectedRegion[] V29_PROTECTED_PROGRAM_REGIONS = {
-            new ProtectedRegion("rtos_boot_vectors_early",         0x06280000L, 0x063C88AEL, "a4320a7152d698d4dcc61cdfb3dec2fc5675ad5051d3039e6e1ddd29831c9161"),
+            new ProtectedRegion("rtos_boot_vectors_pre_ver",       0x06280000L, 0x063B0000L, "c651a8f9443a363b65ec831ba50da3550087e54ad2e2b287fbb33ce152e618c5"),
+            new ProtectedRegion("rtos_boot_early_post_ver",        0x063B0004L, 0x063C88AEL, "64b7dd938d940b5319e10948898fa7c80f54909f1d9cd877374edd57f5971ad2"),
             new ProtectedRegion("uiTSK001_early_boot_ch4_gate",    0x063C88AEL, 0x063C9000L, "137c96a01c6e09720d259618590d78a5b26926213ce7b27960ae1d187f7c3c13"),
             new ProtectedRegion("ch4_sd_mount_and_flash_launcher", 0x063CA778L, 0x063CA960L, "1f48102f066cd81dd740361f9ace91139219bdae73d629d2b84b9f98f913432e"),
             new ProtectedRegion("nand_emmc_ll_driver",             0x06403540L, 0x06407820L, "4efd122bc2826f6fa11273f20a70b9b9209f4676303fc02b8d0e59e7a43ad893"),
@@ -470,7 +472,7 @@ public final class FirmwareSafety {
         Map<String, String> zh = new HashMap<>();
         zh.put("stage1", "阶段 1 · 官方 UPD 容器全字段结构、校准保活标志、组件计数与外层 CRC32");
         zh.put("stage2", "阶段 2 · 全 48 分区元数据硬锁、AES-5 解密、23 硬红线分区与默认严锁");
-        zh.put("stage3", "阶段 3 · 03_program.bin 47 处核心保护区、策略开关与可选机内门禁识别");
+        zh.put("stage3", "阶段 3 · 03_program.bin 48 处核心保护区、机身版本号、策略开关与机内门禁识别");
         zh.put("wlUnknown", "白名单指定了未知分区名: \"{name}\"");
         zh.put("wlHardLock", "禁止通过白名单解锁硬红线分区: [{idx}] {name} ({lock})！");
         zh.put("wlCore", "白名单仅用于 24 个受限分区，[{idx}] {name} 默认允许受控修改，无需加入白名单");
@@ -509,7 +511,8 @@ public final class FirmwareSafety {
         zh.put("modCal", "硬红线触发：底层校准/引导/设备树分区 [{idx}] {name} 被修改！（严禁改动 dram_sleep / eep_* / koutei_kao / zboot / dtb / postboot2,4）");
         zh.put("modPersist", "硬红线触发：机身与用户持久库 [{idx}] {name} 被修改！（严禁改动 history / lens_hist / fileinfo / ninsho_db / wifi_info / menu_save）");
         zh.put("modRestrAllowed", "受限分区 [{idx}] {name} 已被修改（已通过显式白名单放行，且运行期头校验通过）");
-        zh.put("modRestrBlocked", "默认严格锁定拦截：受限分区 [{idx}] {name} 被修改！（未加入显式允许分区白名单）");
+        zh.put("modRestrOptInWarn", "受限分区 [{idx}] {name} 已被修改（已启用允许修改非硬锁受限分区选项，且运行期头校验通过；请确认该第三方固件来源可信）");
+        zh.put("modRestrBlocked", "默认严格锁定拦截：受限分区 [{idx}] {name} 被修改！（如需刷入此类第三方固件，可勾选「允许修改 24 个非硬锁受限分区」或加入显式白名单）");
         zh.put("metaAllOk", "48/48 组件不可变元数据（name[12] / rel_off / size / flash_addr / enc / rsv[16]）与官方 V2.9 100% 一致");
         zh.put("shaAllOk", "48/48 组件 AES-5 解密明文 SHA-256 与容器描述表 100% 匹配");
         zh.put("magicAllOk", "全部 {ok}/{total} 项运行期头魔数/LOAD 段表完好");
@@ -520,13 +523,19 @@ public final class FirmwareSafety {
         zh.put("guardAllOk", "全部 {count} 处官方 V2.9 更新器结构守卫完整");
         zh.put("protBad", "核心保护区被篡改 [{name}] ({lo}..{hi})！got={got}...");
         zh.put("protAllOk", "全部 {ok}/{total} 个官方 V2.9 核心保护区 ({bytes} B) 0 字节差异：早启动、RTOS 内核/IRQ、事件 125、Phase C 校准保活、加解密/NAND/SD 驱动及 .data 核心 100% 完好");
+        zh.put("bodyVerMismatch", "机身显示版本号双份副本不一致: 0x063B0000={v0} != 0x063B0002={v1}");
+        zh.put("bodyVerInvalid", "机身显示版本号非法: 0x063B0000/02={bcd}（必须非零且每 4 位均为 0..9 合法 BCD）");
+        zh.put("bodyVerStock", "机身显示版本号: 0x063B0000/02={bcd} ({text}，官方 V2.9 原版)");
+        zh.put("bodyVerCustom", "机身显示版本号: 0x063B0000/02={bcd} ({text}，自定义固件合法 BCD 镜像)");
         zh.put("gateStockInfo", "0x068C7274 为官方原厂直通指令 41 98 64 23（未安装外部第三方机内门禁；通用防变砖校验不强依赖外部门禁）");
         zh.put("gateStockFail", "缺少第三方机内硬门禁：0x068C7274 为官方原厂直通指令 41 98 64 23（已启用强检门禁选项 requireGate）");
         zh.put("gateCaveDirty", "0x070F8000..0x070FA000 保留槽存在非 0xFF 数据（疑似残留载荷或空洞碰撞）");
         zh.put("gateBadTarget", "0x068C7274 跳转目标非法: {tgt}（仅允许跳转至保留槽 {cave}）");
-        zh.put("gateUnknownPayload", "0x068C7274 跳转至 0x070F8000，但该载荷 SHA-256 与已知外部门禁指纹不匹配（疑似载荷损坏或空洞碰撞）");
+        zh.put("gateCaveEmptyFail", "0x068C7274 跳转至 0x070F8000，但该保留槽全为 0xFF 空数据（刷写阶段跳转执行将直接崩溃！）");
+        zh.put("gateUnknownPayload", "0x068C7274 跳转至 0x070F8000，但该载荷 SHA-256 与已知外部门禁指纹不匹配（已启用强检门禁选项 requireGate）");
+        zh.put("gateUnknownWarn", "检测到未知第三方机内门禁载荷 @ {tgt}（保留槽 SHA-256={sha}... 未收录于内置指纹表；若为新版或其它作者门禁请核对来源可信）");
         zh.put("gateTailDirty", "0x070F8000 门禁保留槽尾部 {lo}..{hi} 存在非 0xFF 杂项数据（疑似空洞碰撞）");
-        zh.put("gateLegacyWarn", "检测到已知旧版第三方机内门禁 [{id}] @ {tgt} ({size} B，外部预编译二进制，建议核对来源或升级 v2)");
+        zh.put("gateLegacyWarn", "检测到已知旧版第三方机内门禁 [{id}] @ {tgt} ({size} B，外部预编译二进制，建议核对来源或升级 v2.1)");
         zh.put("gateMatchPass", "识别到已知第三方机内门禁 [{id}] @ {tgt} ({size} B，SHA-256 匹配且保留槽尾部干净；注：该门禁来自外部工具 lumix-s5-safe-updater)");
         zh.put("gateIllegalOp", "0x068C7274 处指令非法: {hex}（仅允许官方直通 41986423 或合法 B.W 0x070F8000）");
         zh.put("stockV29Warn", "未解锁固件警告：识别为 100% 纯官方原厂 V2.9 镜像（ECDSA 0xD021 / 菜单版本 0xD100 / 底层版本 0xDA0B 均为官方未解锁状态；适用于原厂恢复，刷入后会恢复官方验签与版本限制，后续刷自制固件需重新通过 RAM 解锁）");
@@ -547,7 +556,7 @@ public final class FirmwareSafety {
         Map<String, String> en = new HashMap<>();
         en.put("stage1", "Stage 1 · Official UPD Container Header Lock, Calibration Flags, Component Count & Outer CRC32");
         en.put("stage2", "Stage 2 · All 48 Components Metadata Lock, AES-5 Decryption, 23 Hard-Locked Partitions & Default-Strict Policy");
-        en.put("stage3", "Stage 3 · 03_program.bin 47 Core Protected Regions, Switch Policy & Optional In-Camera Gate Detection");
+        en.put("stage3", "Stage 3 · 03_program.bin 48 Core Protected Regions, Body Version, Switch Policy & In-Camera Gate Detection");
         en.put("wlUnknown", "Unknown partition name in whitelist: \"{name}\"");
         en.put("wlHardLock", "Cannot whitelist un-unlockable hard-locked partition: [{idx}] {name} ({lock})!");
         en.put("wlCore", "Whitelist is only for the 24 restricted partitions; [{idx}] {name} allows controlled edits by default");
@@ -586,7 +595,8 @@ public final class FirmwareSafety {
         en.put("modCal", "HARD REDLINE: Calibration/boot/DTB partition [{idx}] {name} modified! (dram_sleep / eep_* / koutei_kao / zboot / dtb / postboot2,4 are locked)");
         en.put("modPersist", "HARD REDLINE: Persistent body/user database [{idx}] {name} modified! (history / lens_hist / fileinfo / ninsho_db / wifi_info / menu_save are locked)");
         en.put("modRestrAllowed", "Restricted partition [{idx}] {name} modified (explicitly whitelisted and runtime header check passed)");
-        en.put("modRestrBlocked", "Default-strict block: Restricted partition [{idx}] {name} modified without explicit whitelist permission");
+        en.put("modRestrOptInWarn", "Restricted partition [{idx}] {name} modified (allowed via opt-in allowRestricted; runtime header check passed — verify firmware provenance)");
+        en.put("modRestrBlocked", "Default-strict block: Restricted partition [{idx}] {name} modified (enable \"Allow modified restricted partitions\" or whitelist explicitly to permit)");
         en.put("metaAllOk", "48/48 component immutable metadata fields (name[12] / rel_off / size / flash_addr / enc / rsv[16]) match official V2.9 100%");
         en.put("shaAllOk", "48/48 components AES-5 decrypted SHA-256 match container table 100%");
         en.put("magicAllOk", "All {ok}/{total} runtime header magic / LOAD tables intact");
@@ -597,13 +607,19 @@ public final class FirmwareSafety {
         en.put("guardAllOk", "All {count} official V2.9 updater structural guards intact");
         en.put("protBad", "Core protected region tampered [{name}] ({lo}..{hi})! got={got}...");
         en.put("protAllOk", "All {ok}/{total} official V2.9 core protected regions ({bytes} B) have 0-byte diff (early boot, RTOS/IRQ, Event 125, Phase C cal preservation, crypto/NAND/SD drivers & .data intact)");
+        en.put("bodyVerMismatch", "Body display version duplicate mismatch: 0x063B0000={v0} != 0x063B0002={v1}");
+        en.put("bodyVerInvalid", "Invalid body display version: 0x063B0000/02={bcd} (must be non-zero with each nibble 0..9)");
+        en.put("bodyVerStock", "Body display version: 0x063B0000/02={bcd} ({text}, official V2.9 stock)");
+        en.put("bodyVerCustom", "Body display version: 0x063B0000/02={bcd} ({text}, valid custom BCD)");
         en.put("gateStockInfo", "0x068C7274 is stock pass-through 41 98 64 23 (no external third-party in-camera gate; not required for generic anti-brick verification)");
         en.put("gateStockFail", "Missing external in-camera gate: 0x068C7274 is stock pass-through 41 98 64 23 (requireGate option enabled)");
         en.put("gateCaveDirty", "Reserved cave 0x070F8000..0x070FA000 contains non-0xFF bytes (possible residual payload or cave collision)");
         en.put("gateBadTarget", "Illegal branch target from 0x068C7274: {tgt} (only reserved cave {cave} is allowed)");
-        en.put("gateUnknownPayload", "0x068C7274 branches to 0x070F8000, but payload SHA-256 does not match any known gate fingerprint (corrupted payload or cave collision)");
+        en.put("gateCaveEmptyFail", "0x068C7274 branches to 0x070F8000, but the cave is empty (all 0xFF — jumping there will crash during update!)");
+        en.put("gateUnknownPayload", "0x068C7274 branches to 0x070F8000, but payload SHA-256 does not match any known gate fingerprint (requireGate option enabled)");
+        en.put("gateUnknownWarn", "Detected unknown third-party in-camera gate payload @ {tgt} (cave SHA-256={sha}... not in built-in fingerprint table; verify provenance if this is a newer or custom gate)");
         en.put("gateTailDirty", "Non-0xFF trailing bytes in gate cave {lo}..{hi} (possible cave collision)");
-        en.put("gateLegacyWarn", "Detected known legacy external gate [{id}] @ {tgt} ({size} B, prebuilt external binary; verify provenance or upgrade to v2)");
+        en.put("gateLegacyWarn", "Detected known legacy external gate [{id}] @ {tgt} ({size} B, prebuilt external binary; verify provenance or upgrade to v2.1)");
         en.put("gateMatchPass", "Recognized external third-party in-camera gate [{id}] @ {tgt} ({size} B, SHA-256 matched & clean cave tail; from external lumix-s5-safe-updater)");
         en.put("gateIllegalOp", "Illegal instruction at 0x068C7274: {hex} (only stock 41986423 or valid B.W 0x070F8000 allowed)");
         en.put("stockV29Warn", "Un-unlocked firmware warning: recognized as 100% pure official V2.9 firmware (stock ECDSA 0xD021 / UI 0xD100 / updater 0xDA0B remain locked; suitable for factory recovery, but flashing restores official signature and version enforcement)");
@@ -624,7 +640,7 @@ public final class FirmwareSafety {
         Map<String, String> ja = new HashMap<>();
         ja.put("stage1", "段階 1 · 公式 UPD コンテナ全項目・校正保持フラグ・コンポーネント数・外層 CRC32");
         ja.put("stage2", "段階 2 · 全 48 分割メタデータ固定・AES-5 復号・23 必須保護領域・既定厳格ロック");
-        ja.put("stage3", "段階 3 · 03_program.bin 47 コア保護領域・スイッチ検証・任意の機内ゲート認識");
+        ja.put("stage3", "段階 3 · 03_program.bin 48 コア保護領域・本体バージョン・スイッチ検証・機内ゲート認識");
         ja.put("wlUnknown", "ホワイトリストに不明なパーティション名があります: \"{name}\"");
         ja.put("wlHardLock", "必須保護領域はホワイトリストで解除できません: [{idx}] {name} ({lock})");
         ja.put("wlCore", "ホワイトリストは 24 個の制限領域専用です（[{idx}] {name} は既定で制御付き変更可）");
@@ -663,7 +679,8 @@ public final class FirmwareSafety {
         ja.put("modCal", "絶対禁止：校正/ブート/DTB 領域 [{idx}] {name} が変更されています！");
         ja.put("modPersist", "絶対禁止：機体・ユーザー永続 DB [{idx}] {name} が変更されています！");
         ja.put("modRestrAllowed", "制限領域 [{idx}] {name} が変更されています（明示ホワイトリスト許可・実行時ヘッダ正常）");
-        ja.put("modRestrBlocked", "既定厳格ロック：制限領域 [{idx}] {name} がホワイトリスト未許可のまま変更されています！");
+        ja.put("modRestrOptInWarn", "制限領域 [{idx}] {name} が変更されています（制限領域変更オプションで許可・実行時ヘッダ正常；出所を確認してください）");
+        ja.put("modRestrBlocked", "既定厳格ロック：制限領域 [{idx}] {name} が未許可のまま変更されています！（「24 制限パーティションの変更を許可」または明示ホワイトリストが必要）");
         ja.put("metaAllOk", "48/48 コンポーネントの不変メタデータ（name[12] / rel_off / size / flash_addr / enc / rsv[16]）が公式 V2.9 と 100% 一致");
         ja.put("shaAllOk", "48/48 コンポーネントの AES-5 復号平文 SHA-256 がコンテナ表と 100% 一致");
         ja.put("magicAllOk", "全 {ok}/{total} 項目の実行時ヘッダマジック / LOAD テーブル正常");
@@ -674,13 +691,19 @@ public final class FirmwareSafety {
         ja.put("guardAllOk", "全 {count} 箇所の公式 V2.9 アップデータ構造ガード正常");
         ja.put("protBad", "コア保護領域が改変されています [{name}] ({lo}..{hi})！got={got}...");
         ja.put("protAllOk", "全 {ok}/{total} 個の公式 V2.9 コア保護領域 ({bytes} B) が 0 バイト差分（起動・RTOS/IRQ・イベント 125・Phase C 校正保持・暗号/NAND/SD ドライバ・.data 完全）");
+        ja.put("bodyVerMismatch", "本体表示バージョンの重複フィールドが不一致: 0x063B0000={v0} != 0x063B0002={v1}");
+        ja.put("bodyVerInvalid", "本体表示バージョンが不正: 0x063B0000/02={bcd}（0 以外かつ各桁 0..9 が必須）");
+        ja.put("bodyVerStock", "本体表示バージョン: 0x063B0000/02={bcd} ({text}、公式 V2.9 標準)");
+        ja.put("bodyVerCustom", "本体表示バージョン: 0x063B0000/02={bcd} ({text}、カスタムファーム正当 BCD)");
         ja.put("gateStockInfo", "0x068C7274 は公式直通命令 41 98 64 23（外部サードパーティ機内ゲート未導入；汎用文鎮化防止検証は外部ゲートを必須としません）");
         ja.put("gateStockFail", "外部機内ゲート未導入：0x068C7274 は公式直通命令 41 98 64 23（requireGate オプション有効）");
         ja.put("gateCaveDirty", "予約領域 0x070F8000..0x070FA000 に 0xFF 以外のデータが存在します（残留データまたは領域衝突の可能性）");
         ja.put("gateBadTarget", "0x068C7274 の分岐先が不正: {tgt}（予約領域 {cave} のみ許可）");
-        ja.put("gateUnknownPayload", "0x068C7274 が 0x070F8000 へ分岐していますが、既知ゲート指紋と SHA-256 が一致しません（破損または衝突）");
+        ja.put("gateCaveEmptyFail", "0x068C7274 が 0x070F8000 へ分岐していますが、予約領域がすべて 0xFF の空状態です（更新中にクラッシュします！）");
+        ja.put("gateUnknownPayload", "0x068C7274 が 0x070F8000 へ分岐していますが、既知ゲート指紋と SHA-256 が一致しません（requireGate オプション有効）");
+        ja.put("gateUnknownWarn", "未知のサードパーティ機内ゲートを検出 @ {tgt}（領域 SHA-256={sha}... は内蔵指紋表に未登録；新版または独自ゲートの場合は出所を確認してください）");
         ja.put("gateTailDirty", "0x070F8000 ゲート予約領域の末尾 {lo}..{hi} に非 0xFF データあり");
-        ja.put("gateLegacyWarn", "既知の旧版外部ゲート [{id}] @ {tgt} ({size} B) を検出（外部ビルド済バイナリ；出所確認または v2 推奨）");
+        ja.put("gateLegacyWarn", "既知の旧版外部ゲート [{id}] @ {tgt} ({size} B) を検出（外部ビルド済バイナリ；出所確認または v2.1 推奨）");
         ja.put("gateMatchPass", "既知の外部機内ゲート [{id}] @ {tgt} ({size} B、SHA-256 一致・末尾正常；外部ツール lumix-s5-safe-updater 由来)");
         ja.put("gateIllegalOp", "0x068C7274 の命令が不正: {hex}（公式 41986423 または正当な B.W 0x070F8000 のみ許可）");
         ja.put("stockV29Warn", "未解除ファーム警告：100% 純公式 V2.9 ファームウェアです（ECDSA 0xD021 / UI 0xD100 / 更新 0xDA0B がすべて標準ロック状態；公式復旧に利用可能ですが、書き込み後は公式署名検証とバージョン制限に戻ります）");
@@ -715,6 +738,7 @@ public final class FirmwareSafety {
         public boolean strict = false;
         public boolean requireGate = false;
         public boolean requireUnlockSwitches = false;
+        public boolean allowRestricted = false;
         public List<String> allowPartitions = Collections.emptyList();
         public String lang = "zh";
         public String fileName = "";
@@ -851,6 +875,8 @@ public final class FirmwareSafety {
         summary.put("model", "");
         summary.put("versionBcd", JSONObject.NULL);
         summary.put("versionText", "");
+        summary.put("bodyVersionBcd", JSONObject.NULL);
+        summary.put("bodyVersionText", "");
         summary.put("crc32", JSONObject.NULL);
         summary.put("stockCount", 0);
         summary.put("totalComponents", COMPONENT_COUNT);
@@ -862,6 +888,7 @@ public final class FirmwareSafety {
         summary.put("inCameraGateId", JSONObject.NULL);
         summary.put("requireGate", opts.requireGate);
         summary.put("allowNoGate", !opts.requireGate);
+        summary.put("allowRestricted", opts.allowRestricted);
         summary.put("allowPartitions", new JSONArray(allowSet));
         JSONObject emptySwitches = new JSONObject();
         emptySwitches.put("ecdsa", JSONObject.NULL);
@@ -1134,6 +1161,8 @@ public final class FirmwareSafety {
                 } else if ("RESTRICTED".equals(spec.lock)) {
                     if (allowSet.contains(spec.name)) {
                         rec.record(1, "info", tr(lang, "modRestrAllowed", "idx", i, "name", spec.name));
+                    } else if (opts.allowRestricted) {
+                        rec.record(1, "warn", tr(lang, "modRestrOptInWarn", "idx", i, "name", spec.name));
                     } else {
                         rec.record(1, "fail", tr(lang, "modRestrBlocked", "idx", i, "name", spec.name));
                     }
@@ -1237,6 +1266,30 @@ public final class FirmwareSafety {
                     "total", V29_PROTECTED_PROGRAM_REGIONS.length, "bytes", fmtNum(protectedBytes)));
         }
 
+        int bodyVer0 = readU16LE(progPlain, (int) (0x063B0000L - PROG_BASE_LOW));
+        int bodyVer1 = readU16LE(progPlain, (int) (0x063B0002L - PROG_BASE_LOW));
+        if (bodyVer0 != bodyVer1) {
+            summary.put("bodyVersionBcd", JSONObject.NULL);
+            summary.put("bodyVersionText", "MISMATCH");
+            rec.record(2, "fail", tr(lang, "bodyVerMismatch",
+                    "v0", LumixProtocol.hexWord(bodyVer0), "v1", LumixProtocol.hexWord(bodyVer1)));
+        } else if (!isValidBcd16(bodyVer0)) {
+            summary.put("bodyVersionBcd", LumixProtocol.hexWord(bodyVer0));
+            summary.put("bodyVersionText", "INVALID");
+            rec.record(2, "fail", tr(lang, "bodyVerInvalid", "bcd", LumixProtocol.hexWord(bodyVer0)));
+        } else {
+            String bodyVerText = formatBcd16(bodyVer0);
+            summary.put("bodyVersionBcd", LumixProtocol.hexWord(bodyVer0));
+            summary.put("bodyVersionText", bodyVerText);
+            if (bodyVer0 == 0x0290) {
+                rec.record(2, "pass", tr(lang, "bodyVerStock",
+                        "bcd", LumixProtocol.hexWord(bodyVer0), "text", bodyVerText));
+            } else {
+                rec.record(2, "pass", tr(lang, "bodyVerCustom",
+                        "bcd", LumixProtocol.hexWord(bodyVer0), "text", bodyVerText));
+            }
+        }
+
         int gateOff = (int) (0x068C7274L - PROG_BASE_LOW);
         int caveStartOff = (int) (GATE_CAVE_VA - PROG_BASE_LOW);
         int caveEndOff = (int) (GATE_CAVE_LIMIT_VA - PROG_BASE_LOW);
@@ -1256,6 +1309,8 @@ public final class FirmwareSafety {
             } else if (tgt != GATE_CAVE_VA) {
                 rec.record(2, "fail", tr(lang, "gateBadTarget", "tgt", LumixProtocol.hexAddr(tgt),
                         "cave", LumixProtocol.hexAddr(GATE_CAVE_VA)));
+            } else if (caveIsAllFF) {
+                rec.record(2, "fail", tr(lang, "gateCaveEmptyFail"));
             } else {
                 GateSpec matchedGate = null;
                 for (GateSpec g : KNOWN_GATES) {
@@ -1266,7 +1321,16 @@ public final class FirmwareSafety {
                     }
                 }
                 if (matchedGate == null) {
-                    rec.record(2, "fail", tr(lang, "gateUnknownPayload"));
+                    if (requireGate) {
+                        rec.record(2, "fail", tr(lang, "gateUnknownPayload"));
+                    } else {
+                        String caveSha = sha256Hex(progPlain, caveStartOff, caveEndOff - caveStartOff);
+                        summary.put("hasInCameraGate", true);
+                        summary.put("inCameraGateTarget", LumixProtocol.hexAddr(tgt));
+                        summary.put("inCameraGateId", "unknown");
+                        rec.record(2, "warn", tr(lang, "gateUnknownWarn",
+                                "tgt", LumixProtocol.hexAddr(tgt), "sha", caveSha.substring(0, 16)));
+                    }
                 } else if (!isAllByte(progPlain, caveStartOff + matchedGate.size,
                         caveEndOff - (caveStartOff + matchedGate.size), 0xFF)) {
                     rec.record(2, "fail", tr(lang, "gateTailDirty",
@@ -1300,6 +1364,8 @@ public final class FirmwareSafety {
         String verBcd = summary.isNull("versionBcd") ? null : summary.optString("versionBcd", null);
         boolean isPureStockProgram = allComponentsStock
                 && (verBcd == null || "0x0290".equals(verBcd))
+                && bodyVer0 == 0x0290
+                && bodyVer1 == 0x0290
                 && "41986423".equals(gateHex)
                 && caveIsAllFF
                 && "stock".equals(ecdsaState)
@@ -1407,6 +1473,7 @@ public final class FirmwareSafety {
         res.put("strict", opts.strict);
         res.put("requireGate", opts.requireGate);
         res.put("allowNoGate", !opts.requireGate);
+        res.put("allowRestricted", opts.allowRestricted);
         res.put("verdict", failed ? "DO_NOT_FLASH" : "SAFE_TO_FLASH");
         res.put("elapsedMs", elapsedMs);
         res.put("file", fileObj);

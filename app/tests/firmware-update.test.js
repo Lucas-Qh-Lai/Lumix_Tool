@@ -13,9 +13,12 @@ const {
   verifyFirmwareBuffer,
   verifyFirmwareFile,
   inspectProgramStage,
+  decryptAes5Cbc,
   decodeThumbBranchW,
   computeCrc32,
   EXPECTED_FILE_SIZE,
+  KNOWN_GATES,
+  RESTRICTED_PARTITION_NAMES,
   STOCK_HDR_A_28B,
   STOCK_HDR_B_32B,
   V29_STOCK_COMPONENTS,
@@ -115,12 +118,16 @@ function makeSyntheticProgram({
   uiBtn = SWITCH_UNLOCKED.uiBtn,
   updVer = SWITCH_UNLOCKED.updVer,
   subVer = SWITCH_STOCK.subVer,
+  bodyVer0 = 0x0290,
+  bodyVer1 = bodyVer0,
   gateBytes = Buffer.from('41986423', 'hex'),
   caveFill = 0xFF,
 } = {}) {
   const PROG_BASE = 0x06280000;
   const prog = Buffer.alloc(16674816, 0x00);
   prog.fill(caveFill, 0x070F8000 - PROG_BASE, 0x070FA000 - PROG_BASE);
+  prog.writeUInt16LE(bodyVer0, 0x063B0000 - PROG_BASE);
+  prog.writeUInt16LE(bodyVer1, 0x063B0002 - PROG_BASE);
   for (const [va, val] of V29_UPDATER_GUARDS) {
     prog.writeUInt16LE(val, va - PROG_BASE);
   }
@@ -267,6 +274,34 @@ test('Stage 1 & Stage 2 detect hdr[0x20] tampering, bad CRC, padding, and never 
   badCrc.writeUInt32LE(0xDEADBEEF, 0x40);
   const crcRes = await verifyFirmwareBuffer(badCrc);
   assert.ok(crcRes.failures.some(f => f.includes('CRC32')));
+
+  // Stage 2 allowRestricted policy: allows 24 non-hard-locked RESTRICTED partitions with WARN,
+  // while keeping 23 hard-locked partitions and 9 runtime magic checks strictly enforced!
+  assert.equal(RESTRICTED_PARTITION_NAMES.length, 24);
+  const restrBuf = Buffer.from(base);
+  for (const idx of [0, 19, 20]) { // 0=loader1 (BOOT), 19=music (RESTRICTED), 20=osdover (RESTRICTED + FDL Font magic)
+    const spec = V29_STOCK_COMPONENTS[idx];
+    const o = 0x2EC + idx * 0x5C;
+    const iv = restrBuf.subarray(o + 0x3C, o + 0x4C);
+    const plain = decryptAes5Cbc(restrBuf, spec.relOff + 0x200, spec.bytes, iv);
+    const digest = crypto.createHash('sha256').update(plain).digest();
+    digest.copy(restrBuf, o + 0x1C);
+  }
+  restrBuf.writeUInt32LE(computeCrc32(restrBuf.subarray(0x200)), 0x40);
+
+  const restrDefault = await verifyFirmwareBuffer(restrBuf, { allowRestricted: false });
+  assert.ok(restrDefault.failures.some(f => f.includes('[19] music') && f.includes('默认严格锁定拦截')));
+  assert.ok(restrDefault.failures.some(f => f.includes('[0] loader1') && f.includes('硬红线触发')));
+  assert.ok(restrDefault.failures.some(f => f.includes('[20] osdover') && f.includes('运行期头魔数损坏')));
+
+  const restrAllowed = await verifyFirmwareBuffer(restrBuf, { allowRestricted: true });
+  assert.equal(restrAllowed.allowRestricted, true);
+  assert.ok(!restrAllowed.failures.some(f => f.includes('[19] music')), 'music should not fail when allowRestricted=true');
+  assert.ok(restrAllowed.warnings.some(w => w.includes('[19] music') && w.includes('允许修改非硬锁受限分区')));
+  assert.ok(restrAllowed.failures.some(f => f.includes('[0] loader1') && f.includes('硬红线触发')),
+    'Hard-locked BOOT partition must NEVER be unlocked by allowRestricted');
+  assert.ok(restrAllowed.failures.some(f => f.includes('[20] osdover') && f.includes('运行期头魔数损坏')),
+    'Runtime header magic check must STILL fail when allowRestricted=true');
 });
 
 test('Stage 3 verifies stock V2.9 recognition, switch rules, 0x0681E9DE==0xE009 lens-bug, gate B.W decoding, and protected regions', () => {
@@ -352,12 +387,26 @@ test('Stage 3 verifies stock V2.9 recognition, switch rules, 0x0681E9DE==0xE009 
   const badGuardRes = runProgramStage(badGuardProg);
   assert.ok(badGuardRes.fails.some(f => f.includes('pkg_tbl_flag_ldrh_1a')));
 
-  // 7. Gate branch target decoding & unknown payload / dirty cave detection
+  // 7. Gate branch target decoding, empty-cave FAIL, unknown third-party gate WARN/FAIL & dirty cave detection
+  assert.ok(KNOWN_GATES.some(g => g.id === 'v2.1' && g.size === 5224 && !g.legacy));
+
   const wrongTargetRes = runProgramStage(makeSyntheticProgram({ gateBytes: bwWrong }));
   assert.ok(wrongTargetRes.fails.some(f => f.includes('跳转目标非法') && f.includes('0x070F8100')));
 
-  const unknownGateRes = runProgramStage(makeSyntheticProgram({ gateBytes: bwToCave }));
-  assert.ok(unknownGateRes.fails.some(f => f.includes('已知外部门禁指纹不匹配')));
+  // Branching into an all-0xFF empty cave MUST ALWAYS FAIL (crash hazard)
+  const emptyCaveGateRes = runProgramStage(makeSyntheticProgram({ gateBytes: bwToCave, caveFill: 0xFF }));
+  assert.ok(emptyCaveGateRes.fails.some(f => f.includes('全为 0xFF')));
+
+  // Non-empty unknown third-party gate payload: WARN by default (requireGate=false), FAIL under requireGate=true
+  const unknownNonEmptyDefault = runProgramStage(makeSyntheticProgram({ gateBytes: bwToCave, caveFill: 0xAA }), { requireGate: false });
+  assert.equal(unknownNonEmptyDefault.summary.hasInCameraGate, true);
+  assert.equal(unknownNonEmptyDefault.summary.inCameraGateId, 'unknown');
+  assert.equal(unknownNonEmptyDefault.summary.inCameraGateTarget, '0x070F8000');
+  assert.deepEqual(unknownNonEmptyDefault.fails.filter(f => !f.includes('核心保护区')), []);
+  assert.ok(unknownNonEmptyDefault.warns.some(w => w.includes('未知第三方机内门禁')));
+
+  const unknownNonEmptyStrict = runProgramStage(makeSyntheticProgram({ gateBytes: bwToCave, caveFill: 0xAA }), { requireGate: true });
+  assert.ok(unknownNonEmptyStrict.fails.some(f => f.includes('已知外部门禁指纹不匹配')));
 
   const illegalGateOpRes = runProgramStage(makeSyntheticProgram({ gateBytes: Buffer.from('00bf00bf', 'hex') }));
   assert.ok(illegalGateOpRes.fails.some(f => f.includes('指令非法')));
@@ -365,8 +414,33 @@ test('Stage 3 verifies stock V2.9 recognition, switch rules, 0x0681E9DE==0xE009 
   const dirtyCaveRes = runProgramStage(makeSyntheticProgram({ caveFill: 0xAA }));
   assert.ok(dirtyCaveRes.warns.some(w => w.includes('非 0xFF')));
 
-  // 8. Protected region tamper is detected (all 47 checked)
-  assert.equal(customDefault.summary.protectedRegionsTotal, 47);
+  // 8. Body display version pair (0x063B0000 / 0x063B0002) validation
+  const bodyVerCustom = runProgramStage(makeSyntheticProgram({ bodyVer0: 0x0200, bodyVer1: 0x0200 }));
+  assert.equal(bodyVerCustom.summary.bodyVersionBcd, '0x0200');
+  assert.equal(bodyVerCustom.summary.bodyVersionText, 'V2.0');
+  assert.equal(bodyVerCustom.warns.length, 0);
+  assert.deepEqual(bodyVerCustom.fails.filter(f => !f.includes('核心保护区')), []);
+
+  // Custom body version with stock switches must NOT be misclassified as pure stock V2.9
+  const bodyVerStockSw = runProgramStage(makeSyntheticProgram({
+    ecdsa: SWITCH_STOCK.ecdsa,
+    uiBtn: SWITCH_STOCK.uiBtn,
+    updVer: SWITCH_STOCK.updVer,
+    subVer: SWITCH_STOCK.subVer,
+    bodyVer0: 0x0200,
+    bodyVer1: 0x0200,
+  }), { allComponentsStock: true });
+  assert.equal(bodyVerStockSw.summary.isStockV29, false);
+
+  const bodyVerMismatch = runProgramStage(makeSyntheticProgram({ bodyVer0: 0x0200, bodyVer1: 0x0290 }));
+  assert.ok(bodyVerMismatch.fails.some(f => f.includes('机身显示版本号双份副本不一致')));
+
+  const bodyVerInvalid = runProgramStage(makeSyntheticProgram({ bodyVer0: 0x02A0, bodyVer1: 0x02A0 }));
+  assert.ok(bodyVerInvalid.fails.some(f => f.includes('机身显示版本号非法')));
+
+  // 9. Protected region tamper is detected (all 48 checked, 1,965,678 B)
+  assert.equal(customDefault.summary.protectedRegionsTotal, 48);
+  assert.equal(customDefault.summary.protectedBytes, 1965678);
   assert.equal(customDefault.summary.protectedRegionsOk, 0);
 });
 
@@ -434,6 +508,7 @@ test('main IPC and preload expose pick-firmware, verify-firmware (requireGate + 
   const verified = await handlers.get('verify-firmware')({}, path.resolve('/tmp/S5___V30.bin'), {
     strict: true,
     requireGate: true,
+    allowRestricted: true,
     allowPartitions: ['postboot3'],
     lang: 'en',
   });
@@ -442,6 +517,7 @@ test('main IPC and preload expose pick-firmware, verify-firmware (requireGate + 
   assert.equal(calls[0][1], path.resolve('/tmp/S5___V30.bin'));
   assert.equal(calls[0][2].strict, true);
   assert.equal(calls[0][2].requireGate, true);
+  assert.equal(calls[0][2].allowRestricted, true);
   assert.equal(calls[0][2].lang, 'en');
   assert.deepEqual(calls[0][2].allowPartitions, ['postboot3']);
 
@@ -511,6 +587,7 @@ test('FirmwareUpdate UI renders warning, steps, offline verifier, safety gates, 
     assert.ok(lockedHtml.includes('id="btnPickFirmware"'));
     assert.ok(lockedHtml.includes('id="chkStrictVerify"'));
     assert.ok(lockedHtml.includes('id="chkRequireGate"'));
+    assert.ok(lockedHtml.includes('id="chkAllowRestricted"'));
     assert.ok(lockedHtml.includes('id="btnCheckFirmwareUpdate"'));
     assert.ok(lockedHtml.includes('id="btnUnlockFirmwareUpdate"'));
     assert.ok(!lockedHtml.includes('id="btnRestoreFirmwareUpdate"'));

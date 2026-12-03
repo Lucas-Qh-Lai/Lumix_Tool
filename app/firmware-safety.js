@@ -10,11 +10,11 @@
  *   - Stage 2: All 48 components immutable metadata lock (name[12]/rel_off/size/flash_addr/enc/rsv),
  *              5-round AES-128-CBC decrypt, SHA-256, 23 un-unlockable hard-locked partitions
  *              (BOOT/HW_CAL/HW_MCU/PERSIST_DB), 24 default-strict restricted partitions
- *              (explicit allowPartitions whitelist), and 9 runtime magic/LOAD header checks
- *   - Stage 3: 03_program.bin 5 updater guards, 47 protected core regions (1.97 MB),
- *              stock V2.9 vs custom switch validation, 0x0681E9DE==0xE009 lens-bug rejection,
- *              and optional third-party in-camera gate fingerprint recognition (info by default;
- *              requireGate opt-in)
+ *              (explicit allowPartitions whitelist or opt-in allowRestricted), and 9 runtime magic/LOAD checks
+ *   - Stage 3: 03_program.bin 5 updater guards, 48 protected core regions (1.97 MB),
+ *              body display version pair (0x063B0000/0x063B0002), stock V2.9 vs custom switch validation,
+ *              0x0681E9DE!=0xE009 lens-bug rejection, and third-party in-camera gate recognition (v2.1/v2/v1-legacy;
+ *              unknown non-empty third-party gates WARN by default, FAIL under requireGate; empty cave always FAIL)
  */
 
 const fs = require('node:fs');
@@ -40,6 +40,7 @@ const EXPECTED_FIRST_REL_OFF = 0x00001400;
 const EXPECTED_DATA_TOTAL_LEN = 0x0560D800;
 
 const KNOWN_GATES = [
+  { id: 'v2.1',      size: 5224, sha256: '592421bf06e434da079623a1dba3c44259d3acd6ccdf3c3a1016778d7d9f5668', legacy: false },
   { id: 'v2',        size: 5144, sha256: 'ef2559ce686d67843234b2c1ea8f4ebaf6a0fe452d1588df4466b4073b4951e1', legacy: false },
   { id: 'v1-legacy', size: 1340, sha256: '7633946aebd3b5dc166708b5920f52f97b685f8ba005a208f469c83fb3a990f1', legacy: true  },
 ];
@@ -98,6 +99,7 @@ const V29_STOCK_COMPONENTS = [
 ];
 
 const HARD_LOCK_COUNT = V29_STOCK_COMPONENTS.filter(c => HARD_LOCK_TYPES.has(c.lock)).length;
+const RESTRICTED_PARTITION_NAMES = V29_STOCK_COMPONENTS.filter(c => c.lock === 'RESTRICTED').map(c => c.name);
 const V29_ENC2_INDICES = new Set([4, 17, 18, 22, 23, 25, 26]);
 
 const V29_PARTITION_MAGIC_CHECKS = new Map([
@@ -113,7 +115,8 @@ const V29_PARTITION_MAGIC_CHECKS = new Map([
 ]);
 
 const V29_PROTECTED_PROGRAM_REGIONS = [
-  { name: 'rtos_boot_vectors_early',          lo: 0x06280000, hi: 0x063C88AE, sha256: 'a4320a7152d698d4dcc61cdfb3dec2fc5675ad5051d3039e6e1ddd29831c9161' },
+  { name: 'rtos_boot_vectors_pre_ver',        lo: 0x06280000, hi: 0x063B0000, sha256: 'c651a8f9443a363b65ec831ba50da3550087e54ad2e2b287fbb33ce152e618c5' },
+  { name: 'rtos_boot_early_post_ver',         lo: 0x063B0004, hi: 0x063C88AE, sha256: '64b7dd938d940b5319e10948898fa7c80f54909f1d9cd877374edd57f5971ad2' },
   { name: 'uiTSK001_early_boot_ch4_gate',     lo: 0x063C88AE, hi: 0x063C9000, sha256: '137c96a01c6e09720d259618590d78a5b26926213ce7b27960ae1d187f7c3c13' },
   { name: 'ch4_sd_mount_and_flash_launcher',  lo: 0x063CA778, hi: 0x063CA960, sha256: '1f48102f066cd81dd740361f9ace91139219bdae73d629d2b84b9f98f913432e' },
   { name: 'nand_emmc_ll_driver',              lo: 0x06403540, hi: 0x06407820, sha256: '4efd122bc2826f6fa11273f20a70b9b9209f4676303fc02b8d0e59e7a43ad893' },
@@ -191,7 +194,7 @@ const MSG = {
   zh: {
     stage1: '阶段 1 · 官方 UPD 容器全字段结构、校准保活标志、组件计数与外层 CRC32',
     stage2: '阶段 2 · 全 48 分区元数据硬锁、AES-5 解密、23 硬红线分区与默认严锁',
-    stage3: '阶段 3 · 03_program.bin 47 处核心保护区、策略开关与可选机内门禁识别',
+    stage3: '阶段 3 · 03_program.bin 48 处核心保护区、机身版本号、策略开关与机内门禁识别',
     wlUnknown: '白名单指定了未知分区名: "{name}"',
     wlHardLock: '禁止通过白名单解锁硬红线分区: [{idx}] {name} ({lock})！',
     wlCore: '白名单仅用于 24 个受限分区，[{idx}] {name} 默认允许受控修改，无需加入白名单',
@@ -230,7 +233,8 @@ const MSG = {
     modCal: '硬红线触发：底层校准/引导/设备树分区 [{idx}] {name} 被修改！（严禁改动 dram_sleep / eep_* / koutei_kao / zboot / dtb / postboot2,4）',
     modPersist: '硬红线触发：机身与用户持久库 [{idx}] {name} 被修改！（严禁改动 history / lens_hist / fileinfo / ninsho_db / wifi_info / menu_save）',
     modRestrAllowed: '受限分区 [{idx}] {name} 已被修改（已通过显式白名单放行，且运行期头校验通过）',
-    modRestrBlocked: '默认严格锁定拦截：受限分区 [{idx}] {name} 被修改！（未加入显式允许分区白名单）',
+    modRestrOptInWarn: '受限分区 [{idx}] {name} 已被修改（已启用允许修改非硬锁受限分区选项，且运行期头校验通过；请确认该第三方固件来源可信）',
+    modRestrBlocked: '默认严格锁定拦截：受限分区 [{idx}] {name} 被修改！（如需刷入此类第三方固件，可勾选「允许修改 24 个非硬锁受限分区」或加入显式白名单）',
     metaAllOk: '48/48 组件不可变元数据（name[12] / rel_off / size / flash_addr / enc / rsv[16]）与官方 V2.9 100% 一致',
     shaAllOk: '48/48 组件 AES-5 解密明文 SHA-256 与容器描述表 100% 匹配',
     magicAllOk: '全部 {ok}/{total} 项运行期头魔数/LOAD 段表完好',
@@ -241,13 +245,19 @@ const MSG = {
     guardAllOk: '全部 {count} 处官方 V2.9 更新器结构守卫完整',
     protBad: '核心保护区被篡改 [{name}] ({lo}..{hi})！got={got}...',
     protAllOk: '全部 {ok}/{total} 个官方 V2.9 核心保护区 ({bytes} B) 0 字节差异：早启动、RTOS 内核/IRQ、事件 125、Phase C 校准保活、加解密/NAND/SD 驱动及 .data 核心 100% 完好',
+    bodyVerMismatch: '机身显示版本号双份副本不一致: 0x063B0000={v0} != 0x063B0002={v1}',
+    bodyVerInvalid: '机身显示版本号非法: 0x063B0000/02={bcd}（必须非零且每 4 位均为 0..9 合法 BCD）',
+    bodyVerStock: '机身显示版本号: 0x063B0000/02={bcd} ({text}，官方 V2.9 原版)',
+    bodyVerCustom: '机身显示版本号: 0x063B0000/02={bcd} ({text}，自定义固件合法 BCD 镜像)',
     gateStockInfo: '0x068C7274 为官方原厂直通指令 41 98 64 23（未安装外部第三方机内门禁；通用防变砖校验不强依赖外部门禁）',
     gateStockFail: '缺少第三方机内硬门禁：0x068C7274 为官方原厂直通指令 41 98 64 23（已启用强检门禁选项 requireGate）',
     gateCaveDirty: '0x070F8000..0x070FA000 保留槽存在非 0xFF 数据（疑似残留载荷或空洞碰撞）',
     gateBadTarget: '0x068C7274 跳转目标非法: {tgt}（仅允许跳转至保留槽 {cave}）',
-    gateUnknownPayload: '0x068C7274 跳转至 0x070F8000，但该载荷 SHA-256 与已知外部门禁指纹不匹配（疑似载荷损坏或空洞碰撞）',
+    gateCaveEmptyFail: '0x068C7274 跳转至 0x070F8000，但该保留槽全为 0xFF 空数据（刷写阶段跳转执行将直接崩溃！）',
+    gateUnknownPayload: '0x068C7274 跳转至 0x070F8000，但该载荷 SHA-256 与已知外部门禁指纹不匹配（已启用强检门禁选项 requireGate）',
+    gateUnknownWarn: '检测到未知第三方机内门禁载荷 @ {tgt}（保留槽 SHA-256={sha}... 未收录于内置指纹表；若为新版或其它作者门禁请核对来源可信）',
     gateTailDirty: '0x070F8000 门禁保留槽尾部 {lo}..{hi} 存在非 0xFF 杂项数据（疑似空洞碰撞）',
-    gateLegacyWarn: '检测到已知旧版第三方机内门禁 [{id}] @ {tgt} ({size} B，外部预编译二进制，建议核对来源或升级 v2)',
+    gateLegacyWarn: '检测到已知旧版第三方机内门禁 [{id}] @ {tgt} ({size} B，外部预编译二进制，建议核对来源或升级 v2.1)',
     gateMatchPass: '识别到已知第三方机内门禁 [{id}] @ {tgt} ({size} B，SHA-256 匹配且保留槽尾部干净；注：该门禁来自外部工具 lumix-s5-safe-updater)',
     gateIllegalOp: '0x068C7274 处指令非法: {hex}（仅允许官方直通 41986423 或合法 B.W 0x070F8000）',
     stockV29Warn: '未解锁固件警告：识别为 100% 纯官方原厂 V2.9 镜像（ECDSA 0xD021 / 菜单版本 0xD100 / 底层版本 0xDA0B 均为官方未解锁状态；适用于原厂恢复，刷入后会恢复官方验签与版本限制，后续刷自制固件需重新通过 RAM 解锁）',
@@ -270,7 +280,7 @@ const MSG = {
   en: {
     stage1: 'Stage 1 · Official UPD Container Header Lock, Calibration Flags, Component Count & Outer CRC32',
     stage2: 'Stage 2 · All 48 Components Metadata Lock, AES-5 Decryption, 23 Hard-Locked Partitions & Default-Strict Policy',
-    stage3: 'Stage 3 · 03_program.bin 47 Core Protected Regions, Switch Policy & Optional In-Camera Gate Detection',
+    stage3: 'Stage 3 · 03_program.bin 48 Core Protected Regions, Body Version, Switch Policy & In-Camera Gate Detection',
     wlUnknown: 'Unknown partition name in whitelist: "{name}"',
     wlHardLock: 'Cannot whitelist un-unlockable hard-locked partition: [{idx}] {name} ({lock})!',
     wlCore: 'Whitelist is only for the 24 restricted partitions; [{idx}] {name} allows controlled edits by default',
@@ -309,7 +319,8 @@ const MSG = {
     modCal: 'HARD REDLINE: Calibration/boot/DTB partition [{idx}] {name} modified! (dram_sleep / eep_* / koutei_kao / zboot / dtb / postboot2,4 are locked)',
     modPersist: 'HARD REDLINE: Persistent body/user database [{idx}] {name} modified! (history / lens_hist / fileinfo / ninsho_db / wifi_info / menu_save are locked)',
     modRestrAllowed: 'Restricted partition [{idx}] {name} modified (explicitly whitelisted and runtime header check passed)',
-    modRestrBlocked: 'Default-strict block: Restricted partition [{idx}] {name} modified without explicit whitelist permission',
+    modRestrOptInWarn: 'Restricted partition [{idx}] {name} modified (allowed via opt-in allowRestricted; runtime header check passed — verify firmware provenance)',
+    modRestrBlocked: 'Default-strict block: Restricted partition [{idx}] {name} modified (enable "Allow modified restricted partitions" or whitelist explicitly to permit)',
     metaAllOk: '48/48 component immutable metadata fields (name[12] / rel_off / size / flash_addr / enc / rsv[16]) match official V2.9 100%',
     shaAllOk: '48/48 components AES-5 decrypted SHA-256 match container table 100%',
     magicAllOk: 'All {ok}/{total} runtime header magic / LOAD tables intact',
@@ -320,13 +331,19 @@ const MSG = {
     guardAllOk: 'All {count} official V2.9 updater structural guards intact',
     protBad: 'Core protected region tampered [{name}] ({lo}..{hi})! got={got}...',
     protAllOk: 'All {ok}/{total} official V2.9 core protected regions ({bytes} B) have 0-byte diff (early boot, RTOS/IRQ, Event 125, Phase C cal preservation, crypto/NAND/SD drivers & .data intact)',
+    bodyVerMismatch: 'Body display version duplicate mismatch: 0x063B0000={v0} != 0x063B0002={v1}',
+    bodyVerInvalid: 'Invalid body display version: 0x063B0000/02={bcd} (must be non-zero with each nibble 0..9)',
+    bodyVerStock: 'Body display version: 0x063B0000/02={bcd} ({text}, official V2.9 stock)',
+    bodyVerCustom: 'Body display version: 0x063B0000/02={bcd} ({text}, valid custom BCD)',
     gateStockInfo: '0x068C7274 is stock pass-through 41 98 64 23 (no external third-party in-camera gate; not required for generic anti-brick verification)',
     gateStockFail: 'Missing external in-camera gate: 0x068C7274 is stock pass-through 41 98 64 23 (requireGate option enabled)',
     gateCaveDirty: 'Reserved cave 0x070F8000..0x070FA000 contains non-0xFF bytes (possible residual payload or cave collision)',
     gateBadTarget: 'Illegal branch target from 0x068C7274: {tgt} (only reserved cave {cave} is allowed)',
-    gateUnknownPayload: '0x068C7274 branches to 0x070F8000, but payload SHA-256 does not match any known gate fingerprint (corrupted payload or cave collision)',
+    gateCaveEmptyFail: '0x068C7274 branches to 0x070F8000, but the cave is empty (all 0xFF — jumping there will crash during update!)',
+    gateUnknownPayload: '0x068C7274 branches to 0x070F8000, but payload SHA-256 does not match any known gate fingerprint (requireGate option enabled)',
+    gateUnknownWarn: 'Detected unknown third-party in-camera gate payload @ {tgt} (cave SHA-256={sha}... not in built-in fingerprint table; verify provenance if this is a newer or custom gate)',
     gateTailDirty: 'Non-0xFF trailing bytes in gate cave {lo}..{hi} (possible cave collision)',
-    gateLegacyWarn: 'Detected known legacy external gate [{id}] @ {tgt} ({size} B, prebuilt external binary; verify provenance or upgrade to v2)',
+    gateLegacyWarn: 'Detected known legacy external gate [{id}] @ {tgt} ({size} B, prebuilt external binary; verify provenance or upgrade to v2.1)',
     gateMatchPass: 'Recognized external third-party in-camera gate [{id}] @ {tgt} ({size} B, SHA-256 matched & clean cave tail; from external lumix-s5-safe-updater)',
     gateIllegalOp: 'Illegal instruction at 0x068C7274: {hex} (only stock 41986423 or valid B.W 0x070F8000 allowed)',
     stockV29Warn: 'Un-unlocked firmware warning: recognized as 100% pure official V2.9 firmware (stock ECDSA 0xD021 / UI 0xD100 / updater 0xDA0B remain locked; suitable for factory recovery, but flashing restores official signature and version enforcement)',
@@ -349,7 +366,7 @@ const MSG = {
   ja: {
     stage1: '段階 1 · 公式 UPD コンテナ全項目・校正保持フラグ・コンポーネント数・外層 CRC32',
     stage2: '段階 2 · 全 48 分割メタデータ固定・AES-5 復号・23 必須保護領域・既定厳格ロック',
-    stage3: '段階 3 · 03_program.bin 47 コア保護領域・スイッチ検証・任意の機内ゲート認識',
+    stage3: '段階 3 · 03_program.bin 48 コア保護領域・本体バージョン・スイッチ検証・機内ゲート認識',
     wlUnknown: 'ホワイトリストに不明なパーティション名があります: "{name}"',
     wlHardLock: '必須保護領域はホワイトリストで解除できません: [{idx}] {name} ({lock})',
     wlCore: 'ホワイトリストは 24 個の制限領域専用です（[{idx}] {name} は既定で制御付き変更可）',
@@ -388,7 +405,8 @@ const MSG = {
     modCal: '絶対禁止：校正/ブート/DTB 領域 [{idx}] {name} が変更されています！',
     modPersist: '絶対禁止：機体・ユーザー永続 DB [{idx}] {name} が変更されています！',
     modRestrAllowed: '制限領域 [{idx}] {name} が変更されています（明示ホワイトリスト許可・実行時ヘッダ正常）',
-    modRestrBlocked: '既定厳格ロック：制限領域 [{idx}] {name} がホワイトリスト未許可のまま変更されています！',
+    modRestrOptInWarn: '制限領域 [{idx}] {name} が変更されています（制限領域変更オプションで許可・実行時ヘッダ正常；出所を確認してください）',
+    modRestrBlocked: '既定厳格ロック：制限領域 [{idx}] {name} が未許可のまま変更されています！（「24 制限パーティションの変更を許可」または明示ホワイトリストが必要）',
     metaAllOk: '48/48 コンポーネントの不変メタデータ（name[12] / rel_off / size / flash_addr / enc / rsv[16]）が公式 V2.9 と 100% 一致',
     shaAllOk: '48/48 コンポーネントの AES-5 復号平文 SHA-256 がコンテナ表と 100% 一致',
     magicAllOk: '全 {ok}/{total} 項目の実行時ヘッダマジック / LOAD テーブル正常',
@@ -399,13 +417,19 @@ const MSG = {
     guardAllOk: '全 {count} 箇所の公式 V2.9 アップデータ構造ガード正常',
     protBad: 'コア保護領域が改変されています [{name}] ({lo}..{hi})！got={got}...',
     protAllOk: '全 {ok}/{total} 個の公式 V2.9 コア保護領域 ({bytes} B) が 0 バイト差分（起動・RTOS/IRQ・イベント 125・Phase C 校正保持・暗号/NAND/SD ドライバ・.data 完全）',
+    bodyVerMismatch: '本体表示バージョンの重複フィールドが不一致: 0x063B0000={v0} != 0x063B0002={v1}',
+    bodyVerInvalid: '本体表示バージョンが不正: 0x063B0000/02={bcd}（0 以外かつ各桁 0..9 が必須）',
+    bodyVerStock: '本体表示バージョン: 0x063B0000/02={bcd} ({text}、公式 V2.9 標準)',
+    bodyVerCustom: '本体表示バージョン: 0x063B0000/02={bcd} ({text}、カスタムファーム正当 BCD)',
     gateStockInfo: '0x068C7274 は公式直通命令 41 98 64 23（外部サードパーティ機内ゲート未導入；汎用文鎮化防止検証は外部ゲートを必須としません）',
     gateStockFail: '外部機内ゲート未導入：0x068C7274 は公式直通命令 41 98 64 23（requireGate オプション有効）',
     gateCaveDirty: '予約領域 0x070F8000..0x070FA000 に 0xFF 以外のデータが存在します（残留データまたは領域衝突の可能性）',
     gateBadTarget: '0x068C7274 の分岐先が不正: {tgt}（予約領域 {cave} のみ許可）',
-    gateUnknownPayload: '0x068C7274 が 0x070F8000 へ分岐していますが、既知ゲート指紋と SHA-256 が一致しません（破損または衝突）',
+    gateCaveEmptyFail: '0x068C7274 が 0x070F8000 へ分岐していますが、予約領域がすべて 0xFF の空状態です（更新中にクラッシュします！）',
+    gateUnknownPayload: '0x068C7274 が 0x070F8000 へ分岐していますが、既知ゲート指紋と SHA-256 が一致しません（requireGate オプション有効）',
+    gateUnknownWarn: '未知のサードパーティ機内ゲートを検出 @ {tgt}（領域 SHA-256={sha}... は内蔵指紋表に未登録；新版または独自ゲートの場合は出所を確認してください）',
     gateTailDirty: '0x070F8000 ゲート予約領域の末尾 {lo}..{hi} に非 0xFF データあり',
-    gateLegacyWarn: '既知の旧版外部ゲート [{id}] @ {tgt} ({size} B) を検出（外部ビルド済バイナリ；出所確認または v2 推奨）',
+    gateLegacyWarn: '既知の旧版外部ゲート [{id}] @ {tgt} ({size} B) を検出（外部ビルド済バイナリ；出所確認または v2.1 推奨）',
     gateMatchPass: '既知の外部機内ゲート [{id}] @ {tgt} ({size} B、SHA-256 一致・末尾正常；外部ツール lumix-s5-safe-updater 由来)',
     gateIllegalOp: '0x068C7274 の命令が不正: {hex}（公式 41986423 または正当な B.W 0x070F8000 のみ許可）',
     stockV29Warn: '未解除ファーム警告：100% 純公式 V2.9 ファームウェアです（ECDSA 0xD021 / UI 0xD100 / 更新 0xDA0B がすべて標準ロック状態；公式復旧に利用可能ですが、書き込み後は公式署名検証とバージョン制限に戻ります）',
@@ -634,11 +658,32 @@ function inspectProgramStage(progPlain, {
     }));
   }
 
+  const bodyVer0 = progPlain.readUInt16LE(0x063B0000 - PROG_BASE_LOW);
+  const bodyVer1 = progPlain.readUInt16LE(0x063B0002 - PROG_BASE_LOW);
+  if (bodyVer0 !== bodyVer1) {
+    summary.bodyVersionBcd = null;
+    summary.bodyVersionText = 'MISMATCH';
+    record(2, 'fail', t('bodyVerMismatch', { v0: hex16(bodyVer0), v1: hex16(bodyVer1) }));
+  } else if (!isValidBcd16(bodyVer0)) {
+    summary.bodyVersionBcd = hex16(bodyVer0);
+    summary.bodyVersionText = 'INVALID';
+    record(2, 'fail', t('bodyVerInvalid', { bcd: hex16(bodyVer0) }));
+  } else {
+    summary.bodyVersionBcd = hex16(bodyVer0);
+    summary.bodyVersionText = formatBcd16(bodyVer0);
+    if (bodyVer0 === 0x0290) {
+      record(2, 'pass', t('bodyVerStock', { bcd: hex16(bodyVer0), text: summary.bodyVersionText }));
+    } else {
+      record(2, 'pass', t('bodyVerCustom', { bcd: hex16(bodyVer0), text: summary.bodyVersionText }));
+    }
+  }
+
   const gateOff = 0x068C7274 - PROG_BASE_LOW;
   const caveStartOff = GATE_CAVE_VA - PROG_BASE_LOW;
   const caveEndOff = GATE_CAVE_LIMIT_VA - PROG_BASE_LOW;
   const gateHex = progPlain.subarray(gateOff, gateOff + 4).toString('hex');
-  const caveIsAllFF = isAllByte(progPlain.subarray(caveStartOff, caveEndOff), 0xFF);
+  const caveSlice = progPlain.subarray(caveStartOff, caveEndOff);
+  const caveIsAllFF = isAllByte(caveSlice, 0xFF);
 
   if (gateHex === '41986423') {
     if (requireGate) {
@@ -657,13 +702,22 @@ function inspectProgramStage(progPlain, {
       record(2, 'fail', t('gateIllegalOp', { hex: gateHex }));
     } else if (tgt !== GATE_CAVE_VA) {
       record(2, 'fail', t('gateBadTarget', { tgt: hex32(tgt), cave: hex32(GATE_CAVE_VA) }));
+    } else if (caveIsAllFF) {
+      record(2, 'fail', t('gateCaveEmptyFail'));
     } else {
       const matchedGate = KNOWN_GATES.find(g => (
         caveStartOff + g.size <= progPlain.length &&
         sha256(progPlain.subarray(caveStartOff, caveStartOff + g.size)) === g.sha256
       ));
       if (!matchedGate) {
-        record(2, 'fail', t('gateUnknownPayload'));
+        if (requireGate) {
+          record(2, 'fail', t('gateUnknownPayload'));
+        } else {
+          summary.hasInCameraGate = true;
+          summary.inCameraGateTarget = hex32(tgt);
+          summary.inCameraGateId = 'unknown';
+          record(2, 'warn', t('gateUnknownWarn', { tgt: hex32(tgt), sha: sha256(caveSlice).slice(0, 16) }));
+        }
       } else if (!isAllByte(progPlain.subarray(caveStartOff + matchedGate.size, caveEndOff), 0xFF)) {
         record(2, 'fail', t('gateTailDirty', { lo: hex32(GATE_CAVE_VA + matchedGate.size), hi: hex32(GATE_CAVE_LIMIT_VA) }));
       } else {
@@ -692,6 +746,8 @@ function inspectProgramStage(progPlain, {
 
   const isPureStockProgram = allComponentsStock
     && (!summary.versionBcd || summary.versionBcd === '0x0290')
+    && bodyVer0 === 0x0290
+    && bodyVer1 === 0x0290
     && gateHex === '41986423'
     && caveIsAllFF
     && ecdsaState === 'stock'
@@ -777,6 +833,7 @@ async function verifyFirmwareBuffer(
     strict = false,
     requireGate = false,
     requireUnlockSwitches = false,
+    allowRestricted = false,
     allowPartitions = [],
     lang = 'zh',
     fileName = '',
@@ -816,6 +873,8 @@ async function verifyFirmwareBuffer(
     model: '',
     versionBcd: null,
     versionText: '',
+    bodyVersionBcd: null,
+    bodyVersionText: '',
     crc32: null,
     stockCount: 0,
     totalComponents: COMPONENT_COUNT,
@@ -827,6 +886,7 @@ async function verifyFirmwareBuffer(
     inCameraGateId: null,
     requireGate: !!requireGate,
     allowNoGate: !requireGate,
+    allowRestricted: !!allowRestricted,
     allowPartitions: [...allowSet],
     switches: { ecdsa: null, uiBtn: null, updVer: null, subVer: null },
     protectedRegionsOk: 0,
@@ -850,6 +910,7 @@ async function verifyFirmwareBuffer(
       strict: !!strict,
       requireGate: !!requireGate,
       allowNoGate: !requireGate,
+      allowRestricted: !!allowRestricted,
       verdict: failed ? 'DO_NOT_FLASH' : 'SAFE_TO_FLASH',
       elapsedMs,
       file: {
@@ -1073,6 +1134,8 @@ async function verifyFirmwareBuffer(
       } else if (spec.lock === 'RESTRICTED') {
         if (allowSet.has(spec.name)) {
           record(1, 'info', t('modRestrAllowed', { idx: i, name: spec.name }));
+        } else if (allowRestricted) {
+          record(1, 'warn', t('modRestrOptInWarn', { idx: i, name: spec.name }));
         } else {
           record(1, 'fail', t('modRestrBlocked', { idx: i, name: spec.name }));
         }
@@ -1131,6 +1194,7 @@ async function verifyFirmwareFile(
     strict = false,
     requireGate = false,
     requireUnlockSwitches = false,
+    allowRestricted = false,
     allowPartitions = [],
     lang = 'zh',
   } = {},
@@ -1157,6 +1221,7 @@ async function verifyFirmwareFile(
     strict,
     requireGate,
     requireUnlockSwitches,
+    allowRestricted,
     allowPartitions,
     lang,
     fileName: path.basename(resolved),
@@ -1169,6 +1234,7 @@ module.exports = {
   EXPECTED_FILE_SIZE,
   COMPONENT_COUNT,
   HARD_LOCK_COUNT,
+  RESTRICTED_PARTITION_NAMES,
   STOCK_HDR_A_28B,
   STOCK_HDR_B_32B,
   KNOWN_GATES,

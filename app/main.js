@@ -146,6 +146,7 @@ ipcMain.handle('verify-firmware', async (_event, filePath, options) => {
       strict: options?.strict === true,
       requireGate: options?.requireGate === true,
       requireUnlockSwitches: options?.requireUnlockSwitches === true,
+      allowRestricted: options?.allowRestricted === true,
       allowPartitions: Array.isArray(options?.allowPartitions)
         ? options.allowPartitions.filter(x => typeof x === 'string')
         : [],

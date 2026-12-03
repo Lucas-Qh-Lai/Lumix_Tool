@@ -396,6 +396,17 @@ public final class CameraActivity extends Activity {
                             FirmwareSafety.Options opts = new FirmwareSafety.Options();
                             opts.strict = args.optBoolean("strict", false);
                             opts.requireGate = args.optBoolean("requireGate", false);
+                            opts.requireUnlockSwitches = args.optBoolean("requireUnlockSwitches", false);
+                            opts.allowRestricted = args.optBoolean("allowRestricted", false);
+                            org.json.JSONArray allowArr = args.optJSONArray("allowPartitions");
+                            if (allowArr != null && allowArr.length() > 0) {
+                                java.util.List<String> allowList = new java.util.ArrayList<>(allowArr.length());
+                                for (int i = 0; i < allowArr.length(); i++) {
+                                    String item = allowArr.optString(i, "").trim();
+                                    if (!item.isEmpty()) allowList.add(item);
+                                }
+                                opts.allowPartitions = allowList;
+                            }
                             opts.lang = args.optString("lang", "zh");
                             opts.fileName = !args.optString("name", "").isEmpty() ? args.optString("name") : meta.name;
                             opts.filePath = uriStr;

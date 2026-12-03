@@ -125,9 +125,26 @@ public class FirmwareSafetyTest {
         assertEquals("DO_NOT_FLASH", res.getString("verdict"));
         assertEquals("MC801", res.getJSONObject("summary").getString("model"));
         assertEquals("V3.0", res.getJSONObject("summary").getString("versionText"));
+        assertEquals(48, res.getJSONObject("summary").getInt("protectedRegionsTotal"));
         String allFails = res.getJSONArray("failures").toString();
         assertTrue("Expected hdr[0x20] redline failure", allFails.contains("0x00030004"));
         assertTrue("Expected flash_addr redline failure", allFails.contains("flash_addr"));
+    }
+
+    @Test
+    public void knownGatesIncludeSafeUpdaterV21AndAllowRestrictedOption() {
+        boolean hasV21 = false;
+        for (FirmwareSafety.GateSpec g : FirmwareSafety.KNOWN_GATES) {
+            if ("v2.1".equals(g.id) && g.size == 5224 && !g.legacy) {
+                hasV21 = true;
+                break;
+            }
+        }
+        assertTrue("KNOWN_GATES must include Safe-Updater v2.1 (5224 B)", hasV21);
+        FirmwareSafety.Options opts = new FirmwareSafety.Options();
+        assertFalse(opts.allowRestricted);
+        opts.allowRestricted = true;
+        assertTrue(opts.allowRestricted);
     }
 
     @Test
