@@ -595,6 +595,10 @@ function MobileAppShell() {
             enable ? t('fw.unlockingLabel') : t('fw.restoringLabel'),
             () => invokeNative('setUpdateBypass', { enable }),
           )}
+          onSetLuminolRam={enable => runExclusive(
+            enable ? t('fw.lumRamEnablingLabel') : t('fw.lumRamRestoringLabel'),
+            () => invokeNative('setLuminolRam', { enable }),
+          )}
           onStageFlash={({ action, cinema = false, profile = 'luminol' }) => runExclusive(
             t('fw.lumStagingLabel'),
             () => invokeNative('stageFlashUnlock', { action, cinema, profile }),

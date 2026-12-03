@@ -1,5 +1,5 @@
 import {
-  Alert, Button, Card, Checkbox, Collapse, Descriptions, Flex, Modal, Popconfirm,
+  Alert, Button, Card, Checkbox, Collapse, Descriptions, Divider, Flex, Modal, Popconfirm,
   Progress, Space, Spin, Steps, Tag, Typography,
 } from 'antd';
 import {
@@ -60,6 +60,7 @@ export default function FirmwareUpdate({
   onVerifyFirmware = null,
   onCopyFirmwareToSd = null,
   onSetUpdateBypass = null,
+  onSetLuminolRam = null,
   onStageFlash = null,
   onVerifyFlash = null,
   onCancelFlash = null,
@@ -79,6 +80,7 @@ export default function FirmwareUpdate({
     onVerifyFirmware={onVerifyFirmware}
     onCopyFirmwareToSd={onCopyFirmwareToSd}
     onSetUpdateBypass={onSetUpdateBypass}
+    onSetLuminolRam={onSetLuminolRam}
     onStageFlash={onStageFlash}
     onVerifyFlash={onVerifyFlash}
     onCancelFlash={onCancelFlash}
@@ -115,20 +117,22 @@ function DesktopFirmwareUpdate({ device, navigate }) {
   const readyToFlash = !!bypass?.readyToFlash && !hasSafetyBlocking;
   const canRestore = !!bypass?.canRestore;
   const working = busy?.tool === 'firmware-update';
-  const lumWorking = busy?.tool === 'luminol-flash';
+  const lumWorking = busy?.tool === 'luminol-flash' || busy?.tool === 'luminol-ram';
   const actionDisabled = !!locked || working || lumWorking;
 
-  // --- Flash-Free Luminol postboot2 bootstrapper state ---
+  // --- Flash-Free Luminol Dual-Mode (Pure RAM + postboot2 v3 Flash) state ---
   const [lumModal, setLumModal] = useState(null); // null | 'install' | 'uninstall'
   const [lumAck, setLumAck] = useState(false);
   const [lumPendingCommit, setLumPendingCommit] = useState(null); // null | { action: 'install' | 'uninstall' }
   const [lumFreshResult, setLumFreshResult] = useState(null); // null | { action: 'install' | 'uninstall' }
+  const [lumRamFreshResult, setLumRamFreshResult] = useState(null); // null | { enable: boolean }
   const [lumError, setLumError] = useState('');
 
   const pb2State = unlock?.pb2State || 'stock';
   const pb2Supported = unlock?.pb2Supported !== false && pb2State !== 'unknown';
   const luminolSupported = !!(unlock?.luminolSupported ?? unlock?.supported);
   const permanentLuminol = !!unlock?.permanentLuminol || pb2State === 'installed_luminol';
+  const ramLuminolState = unlock?.ramLuminolState || (unlock?.ramLuminol ? 'staged' : 'stock');
   const hasOpenGatePerm = pb2State === 'installed_standard' || pb2State === 'installed_cinema' || pb2State === 'upgrade';
   const lumIsStaged = !!lumPendingCommit || !!unlock?.flashStaged;
   const lumStagedAction = lumPendingCommit?.action || (permanentLuminol ? 'uninstall' : 'install');
@@ -138,6 +142,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
     setLumModal(null);
     setLumAck(false);
     setLumPendingCommit(null);
+    setLumRamFreshResult(null);
   }, [connected]);
 
   async function runVerify(
@@ -268,6 +273,26 @@ function DesktopFirmwareUpdate({ device, navigate }) {
     }
   }
 
+  async function runLuminolRam(enable) {
+    if (!api?.setLuminolRam || actionDisabled) return;
+    setLumError('');
+    setLumRamFreshResult(null);
+    try {
+      const result = await device.runOperation({
+        tool: 'luminol-ram',
+        label: enable ? t('fw.lumRamEnablingLabel') : t('fw.lumRamRestoringLabel'),
+        execute: () => api.setLuminolRam(enable),
+      });
+      if (result?.ok) {
+        setLumRamFreshResult({ enable });
+      } else {
+        setLumError(result?.error || t('fw.opFailed'));
+      }
+    } catch (err) {
+      setLumError(err.message || String(err));
+    }
+  }
+
   async function runLuminolStage(action) {
     if (!api?.stageFlashUnlock || actionDisabled) return;
     setLumModal(null);
@@ -335,6 +360,18 @@ function DesktopFirmwareUpdate({ device, navigate }) {
   const lumPercent = lumWorking && progress?.total > 0
     ? Math.min(100, Math.round(((progress?.done || 0) / progress.total) * 100))
     : 0;
+
+  const lumRamStatusTag = !connected
+    ? <Tag>{t('status.disconnected')}</Tag>
+    : !luminolSupported
+      ? <Tag color="error">{t('fw.unsupported')}</Tag>
+      : ramLuminolState === 'active'
+        ? <Tag color="success">{t('fw.lumRamStateActive')}</Tag>
+        : ramLuminolState === 'staged'
+          ? <Tag color="processing">{t('fw.lumRamStateStaged')}</Tag>
+          : ramLuminolState === 'partial'
+            ? <Tag color="warning">{t('fw.lumRamStatePartial')}</Tag>
+            : <Tag>{t('fw.lumRamStateStock')}</Tag>;
 
   const lumStatusTag = !connected
     ? <Tag>{t('status.disconnected')}</Tag>
@@ -777,98 +814,156 @@ function DesktopFirmwareUpdate({ device, navigate }) {
       />}
 
       {connected && luminolSupported && <>
-        {!pb2Supported && <Alert
-          type="error"
-          showIcon
-          style={{ marginBottom: 14 }}
-          title={t('fw.lumStateUnknown')}
-          description={unlock?.pb2Error || t('og.pb2Unknown')}
-        />}
+        {/* Mode 1: Pure RAM Temporary Loader (Default, 0-byte Flash write) */}
+        <div id="fwLuminolRamSection">
+          <Flex align="center" justify="space-between" wrap gap={8} style={{ marginBottom: 6 }}>
+            <Text strong>{t('fw.lumRamTitle')}</Text>
+            {lumRamStatusTag}
+          </Flex>
+          <Paragraph type="secondary" style={{ marginTop: 0, marginBottom: 12 }}>{t('fw.lumRamDesc')}</Paragraph>
 
-        {pb2Supported && hasOpenGatePerm && !lumIsStaged && <Alert
-          type="warning"
-          showIcon
-          style={{ marginBottom: 14 }}
-          title={t('fw.lumReplaceWarn')}
-        />}
+          {ramLuminolState === 'active' && <Alert
+            type="success"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={t('fw.lumRamActiveTitle')}
+            description={t('fw.lumRamActiveDesc')}
+          />}
 
-        {pb2Supported && permanentLuminol && !lumIsStaged && <Alert
-          type="success"
-          showIcon
-          style={{ marginBottom: 14 }}
-          title={t('fw.lumInstalledBannerTitle')}
-          description={t('fw.lumInstalledBannerDesc')}
-        />}
+          {(lumRamFreshResult || ramLuminolState === 'staged') && ramLuminolState !== 'active' && <Alert
+            id="fwLuminolRamDoneAlert"
+            type="success"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={lumRamFreshResult && !lumRamFreshResult.enable ? t('fw.lumRamDoneDisableTitle') : t('fw.lumRamDoneEnableTitle')}
+            description={lumRamFreshResult && !lumRamFreshResult.enable ? t('fw.lumRamDoneDisableDesc') : t('fw.lumRamDoneEnableDesc')}
+          />}
 
-        {lumFreshResult && !lumIsStaged && <Alert
-          id="fwLuminolDoneAlert"
-          type="success"
-          showIcon
-          style={{ marginBottom: 14 }}
-          title={lumFreshResult.action === 'install' ? t('fw.lumDoneInstallTitle') : t('fw.lumDoneUninstallTitle')}
-          description={lumFreshResult.action === 'install' ? t('fw.lumDoneInstallDesc') : t('fw.lumDoneUninstallDesc')}
-        />}
-
-        {lumIsStaged && <Alert
-          id="fwLuminolStagedAlert"
-          type="warning"
-          showIcon
-          style={{ marginBottom: 14 }}
-          title={t('fw.lumCommitTitle')}
-          description={<>
-            <div><strong>{t('og.flashCommitPath')}</strong></div>
-            <div style={{ marginTop: 4 }}>{t('fw.lumCommitDesc')}</div>
-          </>}
-        />}
-
-        {lumWorking && <Progress percent={lumPercent} status="active" style={{ marginBottom: 14 }} />}
-
-        <Flex align="center" justify="space-between" wrap gap={12}>
           <Space wrap>
-            {lumIsStaged ? <>
-              <Button
-                id="btnVerifyLuminolPb2"
-                type="primary"
-                icon={<CheckCircleOutlined />}
-                loading={lumWorking}
-                disabled={actionDisabled}
-                onClick={runLuminolVerify}
-              >
-                {t('og.flashVerifyBtn')}
-              </Button>
-              <Button
-                id="btnCancelLuminolPb2"
-                icon={<UndoOutlined />}
-                disabled={actionDisabled}
-                onClick={runLuminolCancel}
-              >
-                {t('og.flashCancelBtn')}
-              </Button>
-            </> : <>
-              {(!permanentLuminol || pb2State === 'upgrade_luminol') && <Button
-                id="btnInstallLuminolPb2"
-                type="primary"
-                icon={<ThunderboltOutlined />}
-                loading={lumWorking}
-                disabled={actionDisabled || !pb2Supported}
-                onClick={() => { setLumAck(false); setLumModal('install'); }}
-              >
-                {pb2State === 'upgrade_luminol' ? t('fw.lumReinstallBtn') : t('fw.lumInstallBtn')}
-              </Button>}
-              {(permanentLuminol || pb2State === 'upgrade_luminol') && <Button
-                id="btnUninstallLuminolPb2"
-                danger
-                icon={<UndoOutlined />}
-                loading={lumWorking}
-                disabled={actionDisabled || !pb2Supported}
-                onClick={() => { setLumAck(false); setLumModal('uninstall'); }}
-              >
-                {t('fw.lumUninstallBtn')}
-              </Button>}
-            </>}
+            <Button
+              id="btnEnableLuminolRam"
+              type="primary"
+              icon={<ThunderboltOutlined />}
+              loading={busy?.tool === 'luminol-ram'}
+              disabled={actionDisabled || ramLuminolState === 'active'}
+              onClick={() => runLuminolRam(true)}
+            >
+              {ramLuminolState === 'staged' ? t('fw.lumRamReapplyBtn') : t('fw.lumRamEnableBtn')}
+            </Button>
+            {(ramLuminolState === 'staged' || ramLuminolState === 'partial') && <Button
+              id="btnDisableLuminolRam"
+              icon={<UndoOutlined />}
+              loading={busy?.tool === 'luminol-ram'}
+              disabled={actionDisabled}
+              onClick={() => runLuminolRam(false)}
+            >
+              {t('fw.lumRamDisableBtn')}
+            </Button>}
           </Space>
-          <Text type="secondary" style={{ fontSize: 12 }}>{t('fw.lumSlotNote')}</Text>
-        </Flex>
+        </div>
+
+        <Divider style={{ margin: '18px 0' }} />
+
+        {/* Mode 2: postboot2 v3 Flash Persistence (Online Manual 0x068A35A6 Entry) */}
+        <div id="fwLuminolFlashSection">
+          <Flex align="center" justify="space-between" wrap gap={8} style={{ marginBottom: 6 }}>
+            <Text strong>{t('fw.lumFlashTitle')}</Text>
+            {lumStatusTag}
+          </Flex>
+          <Paragraph type="secondary" style={{ marginTop: 0, marginBottom: 12 }}>{t('fw.lumFlashDesc')}</Paragraph>
+
+          {!pb2Supported && <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 14 }}
+            title={t('fw.lumStateUnknown')}
+            description={unlock?.pb2Error || t('og.pb2Unknown')}
+          />}
+
+          {pb2Supported && hasOpenGatePerm && !lumIsStaged && <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 14 }}
+            title={t('fw.lumReplaceWarn')}
+          />}
+
+          {pb2Supported && permanentLuminol && !lumIsStaged && <Alert
+            type="success"
+            showIcon
+            style={{ marginBottom: 14 }}
+            title={t('fw.lumInstalledBannerTitle')}
+            description={t('fw.lumInstalledBannerDesc')}
+          />}
+
+          {lumFreshResult && !lumIsStaged && <Alert
+            id="fwLuminolDoneAlert"
+            type="success"
+            showIcon
+            style={{ marginBottom: 14 }}
+            title={lumFreshResult.action === 'install' ? t('fw.lumDoneInstallTitle') : t('fw.lumDoneUninstallTitle')}
+            description={lumFreshResult.action === 'install' ? t('fw.lumDoneInstallDesc') : t('fw.lumDoneUninstallDesc')}
+          />}
+
+          {lumIsStaged && <Alert
+            id="fwLuminolStagedAlert"
+            type="warning"
+            showIcon
+            style={{ marginBottom: 14 }}
+            title={t('fw.lumCommitTitle')}
+            description={<>
+              <div><strong>{t('og.flashCommitPath')}</strong></div>
+              <div style={{ marginTop: 4 }}>{t('fw.lumCommitDesc')}</div>
+            </>}
+          />}
+
+          {lumWorking && <Progress percent={lumPercent} status="active" style={{ marginBottom: 14 }} />}
+
+          <Flex align="center" justify="space-between" wrap gap={12}>
+            <Space wrap>
+              {lumIsStaged ? <>
+                <Button
+                  id="btnVerifyLuminolPb2"
+                  type="primary"
+                  icon={<CheckCircleOutlined />}
+                  loading={busy?.tool === 'luminol-flash'}
+                  disabled={actionDisabled}
+                  onClick={runLuminolVerify}
+                >
+                  {t('og.flashVerifyBtn')}
+                </Button>
+                <Button
+                  id="btnCancelLuminolPb2"
+                  icon={<UndoOutlined />}
+                  disabled={actionDisabled}
+                  onClick={runLuminolCancel}
+                >
+                  {t('og.flashCancelBtn')}
+                </Button>
+              </> : <>
+                {(!permanentLuminol || pb2State === 'upgrade_luminol') && <Button
+                  id="btnInstallLuminolPb2"
+                  icon={<ThunderboltOutlined />}
+                  loading={busy?.tool === 'luminol-flash'}
+                  disabled={actionDisabled || !pb2Supported}
+                  onClick={() => { setLumAck(false); setLumModal('install'); }}
+                >
+                  {pb2State === 'upgrade_luminol' ? t('fw.lumReinstallBtn') : t('fw.lumInstallBtn')}
+                </Button>}
+                {(permanentLuminol || pb2State === 'upgrade_luminol') && <Button
+                  id="btnUninstallLuminolPb2"
+                  danger
+                  icon={<UndoOutlined />}
+                  loading={busy?.tool === 'luminol-flash'}
+                  disabled={actionDisabled || !pb2Supported}
+                  onClick={() => { setLumAck(false); setLumModal('uninstall'); }}
+                >
+                  {t('fw.lumUninstallBtn')}
+                </Button>}
+              </>}
+            </Space>
+            <Text type="secondary" style={{ fontSize: 12 }}>{t('fw.lumSlotNote')}</Text>
+          </Flex>
+        </div>
       </>}
 
       {lumError && <Alert type="error" showIcon title={t('fw.opFailed')} description={lumError} style={{ marginTop: 14 }} />}
@@ -910,6 +1005,7 @@ function MobileFirmwareUpdate({
   onVerifyFirmware,
   onCopyFirmwareToSd,
   onSetUpdateBypass,
+  onSetLuminolRam,
   onStageFlash,
   onVerifyFlash,
   onCancelFlash,
@@ -933,6 +1029,7 @@ function MobileFirmwareUpdate({
   const [lumAck, setLumAck] = useState(false);
   const [localPendingCommit, setLocalPendingCommit] = useState(null);
   const [lumFreshResult, setLumFreshResult] = useState(null);
+  const [lumRamFreshResult, setLumRamFreshResult] = useState(null);
   const [lumError, setLumError] = useState('');
 
   const isControlledCommit = typeof onPendingCommitChange === 'function';
@@ -952,7 +1049,7 @@ function MobileFirmwareUpdate({
   const readyToFlash = !!bypass?.readyToFlash && !hasSafetyBlocking;
   const canRestore = !!bypass?.canRestore;
   const working = busy && (progress?.phase === 'update-bypass' || progress?.phase === 'update-restore');
-  const lumWorking = busy && ['flash-stage', 'flash-verify', 'flash-cancel'].includes(progress?.phase);
+  const lumWorking = busy && ['flash-stage', 'flash-verify', 'flash-cancel', 'luminol-ram-enable', 'luminol-ram-disable'].includes(progress?.phase);
   const totalSteps = progress?.total || (progress?.phase === 'update-restore' ? 3 : 6);
   const percent = working ? Math.min(100, Math.round(((progress?.done || 0) / totalSteps) * 100)) : 0;
   const lumPct = lumWorking && progress?.total > 0
@@ -966,6 +1063,7 @@ function MobileFirmwareUpdate({
   const pb2Supported = unlock?.pb2Supported !== false && pb2State !== 'unknown';
   const luminolSupported = !!(unlock?.luminolSupported ?? unlock?.supported);
   const permanentLuminol = !!unlock?.permanentLuminol || pb2State === 'installed_luminol';
+  const ramLuminolState = unlock?.ramLuminolState || (unlock?.ramLuminol ? 'staged' : 'stock');
   const hasOpenGatePerm = pb2State === 'installed_standard' || pb2State === 'installed_cinema' || pb2State === 'upgrade';
   const lumIsStaged = (!!pendingCommit && (!pendingCommit.profile || pendingCommit.profile === 'luminol'))
     || !!unlock?.flashStaged;
@@ -975,6 +1073,7 @@ function MobileFirmwareUpdate({
     if (connected) return;
     setLumConfirmAction(null);
     setLumAck(false);
+    setLumRamFreshResult(null);
     if (!isControlledCommit) setLocalPendingCommit(null);
   }, [connected, isControlledCommit]);
 
@@ -1093,6 +1192,22 @@ function MobileFirmwareUpdate({
     }
   }
 
+  async function runLuminolRam(enable) {
+    if (!onSetLuminolRam || busy) return;
+    setLumError('');
+    setLumRamFreshResult(null);
+    try {
+      const res = await onSetLuminolRam(enable);
+      if (res?.ok) {
+        setLumRamFreshResult({ enable });
+      } else {
+        setLumError(res?.error || t('fw.opFailed'));
+      }
+    } catch (err) {
+      setLumError(err.message || String(err));
+    }
+  }
+
   async function runLuminolStage(action) {
     if (!onStageFlash || busy) return;
     setLumConfirmAction(null);
@@ -1142,6 +1257,29 @@ function MobileFirmwareUpdate({
       setLumError(err.message || String(err));
     }
   }
+
+  const lumRamBadgeClass = !connected
+    ? 'm-pill'
+    : !luminolSupported
+      ? 'm-pill is-err'
+      : ramLuminolState === 'active'
+        ? 'm-pill is-ok'
+        : ramLuminolState === 'staged'
+          ? 'm-pill is-info'
+          : ramLuminolState === 'partial'
+            ? 'm-pill is-warn'
+            : 'm-pill';
+  const lumRamBadgeText = !connected
+    ? t('status.disconnected')
+    : !luminolSupported
+      ? t('fw.unsupported')
+      : ramLuminolState === 'active'
+        ? t('fw.lumRamStateActive')
+        : ramLuminolState === 'staged'
+          ? t('fw.lumRamStateStaged')
+          : ramLuminolState === 'partial'
+            ? t('fw.lumRamStatePartial')
+            : t('fw.lumRamStateStock');
 
   const lumBadgeClass = !connected
     ? 'm-pill'
@@ -1501,113 +1639,176 @@ function MobileFirmwareUpdate({
       </div>}
 
       {connected && luminolSupported && <>
-        {!pb2Supported && <div className="notice-bar is-error" role="alert" style={{ marginTop: 12 }}>
-          <WarningOutlined />
-          <span>{unlock?.pb2Error || t('og.pb2Unknown')}</span>
-        </div>}
-
-        {pb2Supported && hasOpenGatePerm && !lumIsStaged && <div className="notice-bar is-warn" role="status" style={{ marginTop: 12 }}>
-          <WarningOutlined />
-          <span>{t('fw.lumReplaceWarn')}</span>
-        </div>}
-
-        {pb2Supported && permanentLuminol && !lumIsStaged && <div className="notice-bar is-ok" role="status" style={{ marginTop: 12 }}>
-          <CheckCircleFilled />
-          <div className="notice-copy">
-            <strong>{t('fw.lumInstalledBannerTitle')}</strong>
-            <span>{t('fw.lumInstalledBannerDesc')}</span>
+        {/* Mode 1: Pure RAM Temporary Loader (Recommended · 0-byte Flash write) */}
+        <div id="fwLuminolRamSection" style={{ marginTop: 12 }}>
+          <div className="card-head" style={{ marginBottom: 6 }}>
+            <strong style={{ fontSize: 13 }}>{t('fw.lumRamTitle')}</strong>
+            <span className={lumRamBadgeClass}>{lumRamBadgeText}</span>
           </div>
-        </div>}
+          <p className="m-subcopy">{t('fw.lumRamDesc')}</p>
 
-        {lumFreshResult && !lumIsStaged && <div id="fwLuminolDoneAlert" className="notice-bar is-ok" role="status" style={{ marginTop: 12 }}>
-          <CheckCircleFilled />
-          <div className="notice-copy">
-            <strong>{lumFreshResult.action === 'install' ? t('fw.lumDoneInstallTitle') : t('fw.lumDoneUninstallTitle')}</strong>
-            <span>{lumFreshResult.action === 'install' ? t('fw.lumDoneInstallDesc') : t('fw.lumDoneUninstallDesc')}</span>
-          </div>
-        </div>}
-
-        {lumIsStaged && <div id="fwLuminolStagedAlert" className="notice-bar is-warn" role="status" style={{ marginTop: 12 }}>
-          <WarningOutlined />
-          <div className="notice-copy">
-            <strong>{t('fw.lumCommitTitle')}</strong>
-            <span>{t('og.flashCommitPath')} · {t('fw.lumCommitDesc')}</span>
-          </div>
-        </div>}
-
-        {lumWorking && <div className="progress-card" role="status" style={{ marginTop: 12 }}>
-          <div className="progress-card__head">
-            <span>{progress?.phase === 'flash-verify' ? t('fw.lumVerifyingLabel') : t('fw.lumStagingLabel')}</span>
-            <span>{lumPct}%</span>
-          </div>
-          <div className="progress-track"><div style={{ width: `${lumPct}%` }} /></div>
-        </div>}
-
-        <div className="stack" style={{ marginTop: 12, gap: 10 }}>
-          {lumIsStaged ? <>
-            <button
-              id="btnVerifyLuminolPb2"
-              type="button"
-              className="primary-btn"
-              disabled={busy}
-              onClick={runLuminolVerify}
-            >
-              <CheckCircleOutlined />{t('og.flashVerifyBtn')}
-            </button>
-            <button
-              id="btnCancelLuminolPb2"
-              type="button"
-              className="ghost-btn"
-              disabled={busy}
-              onClick={runLuminolCancel}
-            >
-              <UndoOutlined />{t('og.flashCancelBtn')}
-            </button>
-          </> : lumConfirmAction ? <div className="confirm-bar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-            <strong>{lumConfirmAction === 'uninstall' ? t('fw.lumModalUninstallTitle') : t('fw.lumModalInstallTitle')}</strong>
-            <label className="m-check-row" style={{ margin: 0 }}>
-              <input type="checkbox" checked={lumAck} onChange={e => setLumAck(e.target.checked)} />
-              <span>{lumConfirmAction === 'uninstall' ? t('fw.lumAckUninstall') : t('fw.lumAckInstall')}</span>
-            </label>
-            <div className="btn-row">
-              <button
-                id="btnConfirmLuminolPb2"
-                type="button"
-                className="primary-btn is-compact"
-                disabled={busy || !lumAck}
-                onClick={() => runLuminolStage(lumConfirmAction)}
-              >
-                {lumConfirmAction === 'uninstall' ? t('og.flashModalConfirmUninstall') : t('og.flashModalConfirmInstall')}
-              </button>
-              <button
-                type="button"
-                className="ghost-btn is-compact"
-                disabled={busy}
-                onClick={() => { setLumConfirmAction(null); setLumAck(false); }}
-              >
-                {t('og.flashModalCancel')}
-              </button>
+          {ramLuminolState === 'active' && <div className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
+            <CheckCircleFilled />
+            <div className="notice-copy">
+              <strong>{t('fw.lumRamActiveTitle')}</strong>
+              <span>{t('fw.lumRamActiveDesc')}</span>
             </div>
-          </div> : <>
-            {(!permanentLuminol || pb2State === 'upgrade_luminol') && <button
-              id="btnInstallLuminolPb2"
+          </div>}
+
+          {(lumRamFreshResult || ramLuminolState === 'staged') && ramLuminolState !== 'active' && <div id="fwLuminolRamDoneAlert" className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
+            <CheckCircleFilled />
+            <div className="notice-copy">
+              <strong>{lumRamFreshResult && !lumRamFreshResult.enable ? t('fw.lumRamDoneDisableTitle') : t('fw.lumRamDoneEnableTitle')}</strong>
+              <span>{lumRamFreshResult && !lumRamFreshResult.enable ? t('fw.lumRamDoneDisableDesc') : t('fw.lumRamDoneEnableDesc')}</span>
+            </div>
+          </div>}
+
+          <div className="stack" style={{ marginTop: 10, gap: 8 }}>
+            <button
+              id="btnEnableLuminolRam"
               type="button"
               className="primary-btn"
-              disabled={busy || !pb2Supported}
-              onClick={() => { setLumAck(false); setLumConfirmAction('install'); }}
+              disabled={busy || ramLuminolState === 'active'}
+              onClick={() => runLuminolRam(true)}
             >
-              <ThunderboltOutlined />{pb2State === 'upgrade_luminol' ? t('fw.lumReinstallBtn') : t('fw.lumInstallBtn')}
-            </button>}
-            {(permanentLuminol || pb2State === 'upgrade_luminol') && <button
-              id="btnUninstallLuminolPb2"
+              <ThunderboltOutlined />{ramLuminolState === 'staged' ? t('fw.lumRamReapplyBtn') : t('fw.lumRamEnableBtn')}
+            </button>
+            {(ramLuminolState === 'staged' || ramLuminolState === 'partial') && <button
+              id="btnDisableLuminolRam"
               type="button"
               className="ghost-btn"
-              disabled={busy || !pb2Supported}
-              onClick={() => { setLumAck(false); setLumConfirmAction('uninstall'); }}
+              disabled={busy}
+              onClick={() => runLuminolRam(false)}
             >
-              <UndoOutlined />{t('fw.lumUninstallBtn')}
+              <UndoOutlined />{t('fw.lumRamDisableBtn')}
             </button>}
-          </>}
+          </div>
+        </div>
+
+        {/* Mode 2: postboot2 v3 Flash Persistence (Online Manual 0x068A35A6 Entry) */}
+        <div id="fwLuminolFlashSection" style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid rgba(15,23,42,0.08)' }}>
+          <div className="card-head" style={{ marginBottom: 6 }}>
+            <strong style={{ fontSize: 13 }}>{t('fw.lumFlashTitle')}</strong>
+            <span className={lumBadgeClass}>{lumBadgeText}</span>
+          </div>
+          <p className="m-subcopy">{t('fw.lumFlashDesc')}</p>
+
+          {!pb2Supported && <div className="notice-bar is-error" role="alert" style={{ marginTop: 10 }}>
+            <WarningOutlined />
+            <span>{unlock?.pb2Error || t('og.pb2Unknown')}</span>
+          </div>}
+
+          {pb2Supported && hasOpenGatePerm && !lumIsStaged && <div className="notice-bar is-warn" role="status" style={{ marginTop: 10 }}>
+            <WarningOutlined />
+            <span>{t('fw.lumReplaceWarn')}</span>
+          </div>}
+
+          {pb2Supported && permanentLuminol && !lumIsStaged && <div className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
+            <CheckCircleFilled />
+            <div className="notice-copy">
+              <strong>{t('fw.lumInstalledBannerTitle')}</strong>
+              <span>{t('fw.lumInstalledBannerDesc')}</span>
+            </div>
+          </div>}
+
+          {lumFreshResult && !lumIsStaged && <div id="fwLuminolDoneAlert" className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
+            <CheckCircleFilled />
+            <div className="notice-copy">
+              <strong>{lumFreshResult.action === 'install' ? t('fw.lumDoneInstallTitle') : t('fw.lumDoneUninstallTitle')}</strong>
+              <span>{lumFreshResult.action === 'install' ? t('fw.lumDoneInstallDesc') : t('fw.lumDoneUninstallDesc')}</span>
+            </div>
+          </div>}
+
+          {lumIsStaged && <div id="fwLuminolStagedAlert" className="notice-bar is-warn" role="status" style={{ marginTop: 10 }}>
+            <WarningOutlined />
+            <div className="notice-copy">
+              <strong>{t('fw.lumCommitTitle')}</strong>
+              <span>{t('og.flashCommitPath')} · {t('fw.lumCommitDesc')}</span>
+            </div>
+          </div>}
+
+          {lumWorking && <div className="progress-card" role="status" style={{ marginTop: 10 }}>
+            <div className="progress-card__head">
+              <span>
+                {progress?.phase === 'flash-verify'
+                  ? t('fw.lumVerifyingLabel')
+                  : progress?.phase === 'luminol-ram-enable'
+                    ? t('fw.lumRamEnablingLabel')
+                    : progress?.phase === 'luminol-ram-disable'
+                      ? t('fw.lumRamRestoringLabel')
+                      : t('fw.lumStagingLabel')}
+              </span>
+              <span>{lumPct}%</span>
+            </div>
+            <div className="progress-track"><div style={{ width: `${lumPct}%` }} /></div>
+          </div>}
+
+          <div className="stack" style={{ marginTop: 10, gap: 10 }}>
+            {lumIsStaged ? <>
+              <button
+                id="btnVerifyLuminolPb2"
+                type="button"
+                className="primary-btn"
+                disabled={busy}
+                onClick={runLuminolVerify}
+              >
+                <CheckCircleOutlined />{t('og.flashVerifyBtn')}
+              </button>
+              <button
+                id="btnCancelLuminolPb2"
+                type="button"
+                className="ghost-btn"
+                disabled={busy}
+                onClick={runLuminolCancel}
+              >
+                <UndoOutlined />{t('og.flashCancelBtn')}
+              </button>
+            </> : lumConfirmAction ? <div className="confirm-bar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+              <strong>{lumConfirmAction === 'uninstall' ? t('fw.lumModalUninstallTitle') : t('fw.lumModalInstallTitle')}</strong>
+              <label className="m-check-row" style={{ margin: 0 }}>
+                <input type="checkbox" checked={lumAck} onChange={e => setLumAck(e.target.checked)} />
+                <span>{lumConfirmAction === 'uninstall' ? t('fw.lumAckUninstall') : t('fw.lumAckInstall')}</span>
+              </label>
+              <div className="btn-row">
+                <button
+                  id="btnConfirmLuminolPb2"
+                  type="button"
+                  className="primary-btn is-compact"
+                  disabled={busy || !lumAck}
+                  onClick={() => runLuminolStage(lumConfirmAction)}
+                >
+                  {lumConfirmAction === 'uninstall' ? t('og.flashModalConfirmUninstall') : t('og.flashModalConfirmInstall')}
+                </button>
+                <button
+                  type="button"
+                  className="ghost-btn is-compact"
+                  disabled={busy}
+                  onClick={() => { setLumConfirmAction(null); setLumAck(false); }}
+                >
+                  {t('og.flashModalCancel')}
+                </button>
+              </div>
+            </div> : <>
+              {(!permanentLuminol || pb2State === 'upgrade_luminol') && <button
+                id="btnInstallLuminolPb2"
+                type="button"
+                className="ghost-btn"
+                disabled={busy || !pb2Supported}
+                onClick={() => { setLumAck(false); setLumConfirmAction('install'); }}
+              >
+                <ThunderboltOutlined />{pb2State === 'upgrade_luminol' ? t('fw.lumReinstallBtn') : t('fw.lumInstallBtn')}
+              </button>}
+              {(permanentLuminol || pb2State === 'upgrade_luminol') && <button
+                id="btnUninstallLuminolPb2"
+                type="button"
+                className="ghost-btn"
+                disabled={busy || !pb2Supported}
+                onClick={() => { setLumAck(false); setLumConfirmAction('uninstall'); }}
+              >
+                <UndoOutlined />{t('fw.lumUninstallBtn')}
+              </button>}
+            </>}
+          </div>
         </div>
       </>}
 

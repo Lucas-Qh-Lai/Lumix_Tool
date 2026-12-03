@@ -250,17 +250,19 @@ public final class LumixProtocol {
             "////////////////////////////////////////////////////////////////////////////" +
             "////////////////////////////AQAAAAAAAAAAAAAAAAAAAP////////////////////8=";
 
-    // Luminol postboot2 bootstrapper (2 KiB LOAD container @ 0x076E7000 -> hooks 0x06643680 once,
-    // installs 984 B Stage-1 loader @ 0x070FA000 + 2 key hooks 0x064759C6/0x06642F5C + zeroes
-    // BOOT_ENV/APP_STATE while preserving warm-reboot S5BootGuard, then restores 0x06643680 to stock).
+    // Luminol postboot2 v3 bootstrapper (2 KiB LOAD container @ 0x076E7000 -> hooks Online Manual
+    // 0x068A35A6 once via 4-byte-aligned 12 B copy @ 0x068A35A4..0x068A35B0, installs 984 B Stage-1
+    // loader @ 0x070FA000 + 2 key hooks 0x064759C6/0x06642F5C + zeroes BOOT_ENV/APP_STATE while
+    // preserving warm-reboot S5BootGuard, restores 0x068A35A4..0x068A35B0 to stock, and returns to
+    // stock 0x068A35A7 — zero FS/SD I/O inside thunk, zero boot/standby/key-task risk).
     private static final String LUMINOL_PB2_B64 =
-            "TE9BRABwPAsAcDwLgDZkBog2ZAYgcG4HKHBuB//////f+ADwKXBuBy3p/1A5SDpJOkoBYEJgOkwg" +
-            "iDpJiEJR0WCIOUmIQk3ROE0oiDhJiEJI0WiIN0mIQkTRN0g3SThKA2gLYAQwBDEEOvnRACM1STVK" +
-            "C2AEMQQ6+9E0STRKC2AEMQQ6+9EIaDJOsEID0AtgS2CLYMtgEDEvSgtgBDEEOvvRLkguSSCAYYAu" +
-            "SC5JKIBpgC5MLkgBIS5KIGBhYKFg4mAtS5hHLUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APABoA8H" +
-            "IUwiSAEhJUogYGFgomAhS5hHIUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APCBNmQGgDZkhn+1BABq" +
-            "0CBoxllHhs3xAABb/gAAXC9khnzwAADh/gAAAHJuhwCgD4fYAwAAAMAPhwBAAAAAACCHACAAAFM1" +
-            "QkfwLwAAhPAAABvTAAC38gAAItoAAOB3bodMVU0xAKAPB3f/QAYnAEEG0boAAP//////////////" +
+            "TE9BRABwPAsAcDwLpDWKBrA1igYgcG4HLHBuB//////V59/4BPAAvy1wbgct6f9QMkgzSTNKNEsB" +
+            "YEJgg2AzTCCIM0mIQkHRYIgySYhCPdExTSiIMUmIQjjRaIgwSYhCNNEwSDBJMUoDaAtgBDAEMQQ6" +
+            "+dEAIy5JLkoLYAQxBDr70S1JLUoLYAQxBDr70QhoK06wQgPQC2BLYItgy2AQMShKC2AEMQQ6+9En" +
+            "SCdJIIBhgCdIJ0kogGmAJ0wnSAEhJ0ogYGFgoWDiYAbgIkwjSAEhJEogYGFgomAjS5hHI0uYRwAg" +
+            "B+4RD7/zT4+/82+Pvej/UN/4APCnNYoGpDWKhtXncLUORgVGqSAb9sZZR4bN8QAAW/4AAFwvZIZ8" +
+            "8AAA4f4AAABybocAoA+H2AMAAADAD4cAQAAAAAAghwAgAABTNUJH8C8AAITwAAAb0wAAt/IAACLa" +
+            "AADgd26HTFVNMQCgDwfRugAAd/9ABicAQQb/////////////////////////////////////////" +
             "////////////////////////////////////////////////////////////////////////////" +
             "//////////////////////////////////////////////////////////////////////////8Q" +
             "tQRGILFDaAErAdEA8Gz4IEa96BBASfUzmyDwHwMfMQFEIfAfAb/zT4+LQgLTv/NPj3BHB+46PyAz" +
@@ -306,7 +308,32 @@ public final class LumixProtocol {
             {0x864759CAL, 0xE11BL, -1L},
             {0x86642F5AL, 0x66A0L, -1L},
             {0x86642F60L, 0xB978L, -1L},
+            {0x868A35A4L, 0xE7D5L, -1L},
+            {0x868A35A6L, 0xB570L, 0xF8DFL},
+            {0x868A35B2L, 0x4CAEL, -1L},
     };
+
+    // Pure RAM Luminol Stage-1 Loader constants (0-byte Flash write, cleared on battery pull)
+    public static final long LUMINOL_STAGE1_ADDR = 0x870FA000L;
+    public static final int LUMINOL_STAGE1_EMBED_OFF = 0x200;
+    public static final int LUMINOL_STAGE1_SIZE = 984;
+    public static final long LUMINOL_BOOT_ENV_ADDR = 0x870FC000L;
+    public static final int LUMINOL_BOOT_ENV_CLEAR_SIZE = 64;
+    public static final long LUMINOL_LOADER_LOCK_ADDR = 0x870FC100L;
+    public static final long LUMINOL_APP_HEAP_REC_ADDR = 0x87200000L;
+    public static final long LUMINOL_APP_VPAT_REC_ADDR = 0x87201000L;
+    public static final long LUMINOL_BOOT_GUARD_ADDR = 0x87202000L;
+    public static final long LUMINOL_PERSIST_LOG_ADDR = 0x87202040L;
+    public static final long LUMINOL_ENV_MAGIC = 0x334B4453L;          // "SDK3"
+    public static final long LUMINOL_BOOT_GUARD_MAGIC = 0x47423553L;   // "S5BG"
+    public static final long LUMINOL_HEAP_PERSIST_MAGIC = 0x50483553L; // "S5HP"
+    public static final long LUMINOL_VPAT_PERSIST_MAGIC = 0x54505653L; // "SVPT"
+    public static final long LUMINOL_HOOK1_ADDR = 0x864759C6L;
+    public static final int[] LUMINOL_HOOK1_STOCK = {0xF1CD, 0xFE5B};
+    public static final int[] LUMINOL_HOOK1_PATCH = {0xF084, 0xD31B};
+    public static final long LUMINOL_HOOK2_ADDR = 0x86642F5CL;
+    public static final int[] LUMINOL_HOOK2_STOCK = {0xF07C, 0xFEE1};
+    public static final int[] LUMINOL_HOOK2_PATCH = {0xF2B7, 0xDA22};
 
     // Real-Time JPEG Direct-Output 3D LUT (RAM-only, MC801 FW 2.9 verified)
     public static final long LUT_PAYLOAD_ADDR = 0x86370000L;
@@ -1161,11 +1188,40 @@ public final class LumixProtocol {
                     break;
                 }
             }
-            if (lumHdrMatch) {
+            boolean isLoadMagic = buf[0] == 'L' && buf[1] == 'O' && buf[2] == 'A' && buf[3] == 'D';
+            boolean isLum1Status = buf[0x7E0] == 'L' && buf[0x7E1] == 'U' && buf[0x7E2] == 'M' && buf[0x7E3] == '1';
+            if (isLoadMagic && (lumHdrMatch || isLum1Status)) {
                 return new String[]{"upgrade_luminol", digest};
             }
         }
         return new String[]{"unknown", digest};
+    }
+
+    public static byte[] buildLuminolStage1Loader() {
+        byte[] img = buildLuminolPostboot2Image();
+        return Arrays.copyOfRange(img, LUMINOL_STAGE1_EMBED_OFF, LUMINOL_STAGE1_EMBED_OFF + LUMINOL_STAGE1_SIZE);
+    }
+
+    public static String inspectLuminolRam(Transport t) throws Exception {
+        int h1a = t.readHalf(LUMINOL_HOOK1_ADDR) & 0xFFFF;
+        int h1b = t.readHalf(LUMINOL_HOOK1_ADDR + 2L) & 0xFFFF;
+        int h2a = t.readHalf(LUMINOL_HOOK2_ADDR) & 0xFFFF;
+        int h2b = t.readHalf(LUMINOL_HOOK2_ADDR + 2L) & 0xFFFF;
+        if (h1a == LUMINOL_HOOK1_STOCK[0] && h1b == LUMINOL_HOOK1_STOCK[1]
+                && h2a == LUMINOL_HOOK2_STOCK[0] && h2b == LUMINOL_HOOK2_STOCK[1]) {
+            return "stock";
+        }
+        byte[] envRaw = readBytes(t, LUMINOL_BOOT_ENV_ADDR, 16);
+        long magic = u32LE(envRaw, 0);
+        int loaded = envRaw[12] & 0xFF;
+        if (magic == LUMINOL_ENV_MAGIC && loaded == 1) {
+            return "active";
+        }
+        if (h1a == LUMINOL_HOOK1_PATCH[0] && h1b == LUMINOL_HOOK1_PATCH[1]
+                && h2a == LUMINOL_HOOK2_PATCH[0] && h2b == LUMINOL_HOOK2_PATCH[1]) {
+            return "staged";
+        }
+        return "partial";
     }
 
     private static byte[] encodeUiList(int[] qids, int flags) {
@@ -1297,9 +1353,11 @@ public final class LumixProtocol {
             boolean permanentCinema = "installed_cinema".equals(pb2State);
             boolean permanentLuminol = "installed_luminol".equals(pb2State);
             boolean luminolSupported = false;
+            String ramLuminolState = "stock";
             try {
                 verifyLuminolFlashAnchors(t);
                 luminolSupported = true;
+                ramLuminolState = inspectLuminolRam(t);
             } catch (Exception ignored) {
                 luminolSupported = false;
             }
@@ -1327,6 +1385,8 @@ public final class LumixProtocol {
             info.put("permanentCinema", permanentCinema);
             info.put("permanentLuminol", permanentLuminol);
             info.put("luminolSupported", luminolSupported);
+            info.put("ramLuminol", "staged".equals(ramLuminolState) || "active".equals(ramLuminolState));
+            info.put("ramLuminolState", ramLuminolState);
             info.put("flashStaged", flashStaged);
             if (pb2Error != null) {
                 info.put("pb2Error", pb2Error);
@@ -1336,18 +1396,21 @@ public final class LumixProtocol {
             info.put("unlocked", false);
             info.put("error", err.getMessage());
             // Even if Open Gate video tables were modified (e.g. Luminol v_patch active on SD),
-            // still report Luminol postboot2 support/state when core anchors match V2.90.
+            // still report Luminol postboot2 & RAM support/state when core anchors match V2.90.
             try {
                 verifyLuminolFlashAnchors(t);
                 byte[] pb2Buf = readBytes(t, PB2_RAM_BASE, PB2_SIZE);
                 String[] pb2 = classifyPb2Bytes(pb2Buf);
                 int hook0 = t.readHalf(FLASH_HOOK_ADDR) & 0xFFFF;
                 int hook1 = t.readHalf(FLASH_HOOK_ADDR + 2L) & 0xFFFF;
+                String ramLuminolState = inspectLuminolRam(t);
                 info.put("luminolSupported", true);
                 info.put("pb2State", pb2[0]);
                 info.put("pb2Sha256", pb2[1]);
                 info.put("pb2Supported", !"unknown".equals(pb2[0]));
                 info.put("permanentLuminol", "installed_luminol".equals(pb2[0]));
+                info.put("ramLuminol", "staged".equals(ramLuminolState) || "active".equals(ramLuminolState));
+                info.put("ramLuminolState", ramLuminolState);
                 info.put("flashStaged", hook0 == FLASH_HOOK_PATCH[0] && hook1 == FLASH_HOOK_PATCH[1]);
             } catch (Exception ignored) {
                 if (!info.has("luminolSupported")) {
@@ -1356,6 +1419,136 @@ public final class LumixProtocol {
             }
         }
         return info;
+    }
+
+    public static JSONObject applyLuminolRam(Transport t, boolean enable, ProgressListener listener) throws Exception {
+        verifyLuminolFlashAnchors(t);
+        String state = inspectLuminolRam(t);
+        if ("active".equals(state)) {
+            if (!enable) {
+                throw new Exception("S5_DK.BIN 与插件当前已在内存中运行，为避免动态 Hook 残留，请直接拔出电池 5 秒后重新装回即可完全恢复原厂 RAM");
+            }
+            if (listener != null) listener.onProgress(1, 1);
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            res.put("enabled", true);
+            res.put("state", "active");
+            res.put("alreadyActive", true);
+            JSONArray logs = new JSONArray();
+            logs.put("Luminol Stage-1 与 S5_DK.BIN 当前已在 RAM 中运行，无需重复写入");
+            res.put("logs", logs);
+            return res;
+        }
+
+        int h1a = t.readHalf(LUMINOL_HOOK1_ADDR) & 0xFFFF;
+        int h1b = t.readHalf(LUMINOL_HOOK1_ADDR + 2L) & 0xFFFF;
+        int h2a = t.readHalf(LUMINOL_HOOK2_ADDR) & 0xFFFF;
+        int h2b = t.readHalf(LUMINOL_HOOK2_ADDR + 2L) & 0xFFFF;
+        boolean h1Valid = (h1a == LUMINOL_HOOK1_STOCK[0] && h1b == LUMINOL_HOOK1_STOCK[1])
+                || (h1a == LUMINOL_HOOK1_PATCH[0] && h1b == LUMINOL_HOOK1_PATCH[1]);
+        boolean h2Valid = (h2a == LUMINOL_HOOK2_STOCK[0] && h2b == LUMINOL_HOOK2_STOCK[1])
+                || (h2a == LUMINOL_HOOK2_PATCH[0] && h2b == LUMINOL_HOOK2_PATCH[1]);
+        if (!h1Valid || !h2Valid) {
+            throw new UnsupportedFirmwareException(String.format(Locale.US,
+                    "Luminol Hook 区域指令异常 (0x864759C6=%04X %04X, 0x86642F5C=%04X %04X)，已拒绝写入",
+                    h1a, h1b, h2a, h2b));
+        }
+
+        if (!enable) {
+            t.writeHalf(LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_STOCK[0]);
+            t.writeHalf(LUMINOL_HOOK1_ADDR + 2L, LUMINOL_HOOK1_STOCK[1]);
+            t.writeHalf(LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_STOCK[0]);
+            t.writeHalf(LUMINOL_HOOK2_ADDR + 2L, LUMINOL_HOOK2_STOCK[1]);
+            if ((t.readHalf(LUMINOL_HOOK1_ADDR) & 0xFFFF) != LUMINOL_HOOK1_STOCK[0]
+                    || (t.readHalf(LUMINOL_HOOK1_ADDR + 2L) & 0xFFFF) != LUMINOL_HOOK1_STOCK[1]
+                    || (t.readHalf(LUMINOL_HOOK2_ADDR) & 0xFFFF) != LUMINOL_HOOK2_STOCK[0]
+                    || (t.readHalf(LUMINOL_HOOK2_ADDR + 2L) & 0xFFFF) != LUMINOL_HOOK2_STOCK[1]) {
+                throw new Exception("恢复原厂 Hook 0x864759C6/0x86642F5C 回读校验不一致");
+            }
+            writeHalfwords(t, LUMINOL_BOOT_ENV_ADDR, new byte[LUMINOL_BOOT_ENV_CLEAR_SIZE]);
+            writeHalfwords(t, LUMINOL_LOADER_LOCK_ADDR, new byte[8]);
+            if (listener != null) listener.onProgress(1, 1);
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            res.put("enabled", false);
+            res.put("state", "stock");
+            JSONArray logs = new JSONArray();
+            logs.put("已恢复原厂 RAM Hook（0x864759C6 / 0x86642F5C）并清理引导状态（0 字节写入 Flash）");
+            res.put("logs", logs);
+            return res;
+        }
+
+        byte[] ldr = buildLuminolStage1Loader();
+        if ("staged".equals(state)) {
+            t.writeHalf(LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_STOCK[0]);
+            t.writeHalf(LUMINOL_HOOK1_ADDR + 2L, LUMINOL_HOOK1_STOCK[1]);
+            t.writeHalf(LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_STOCK[0]);
+            t.writeHalf(LUMINOL_HOOK2_ADDR + 2L, LUMINOL_HOOK2_STOCK[1]);
+        }
+
+        int total = ldr.length / 2 + (LUMINOL_BOOT_ENV_CLEAR_SIZE / 2) + 4 + 4;
+        int[] done = {0};
+        writeBytesWithProgress(t, LUMINOL_STAGE1_ADDR, ldr, done, total, 32, listener);
+        if (!Arrays.equals(readBytes(t, LUMINOL_STAGE1_ADDR, ldr.length), ldr)) {
+            throw new Exception("Stage-1 引导器 0x870FA000 984 字节回读校验不一致");
+        }
+
+        byte[] zeroEnv = new byte[LUMINOL_BOOT_ENV_CLEAR_SIZE];
+        writeBytesWithProgress(t, LUMINOL_BOOT_ENV_ADDR, zeroEnv, done, total, 32, listener);
+        if (!Arrays.equals(readBytes(t, LUMINOL_BOOT_ENV_ADDR, zeroEnv.length), zeroEnv)) {
+            throw new Exception("BOOT_ENV 0x870FC000 清零回读校验不一致");
+        }
+
+        byte[] zeroLock = new byte[8];
+        writeBytesWithProgress(t, LUMINOL_LOADER_LOCK_ADDR, zeroLock, done, total, 4, listener);
+        if (!Arrays.equals(readBytes(t, LUMINOL_LOADER_LOCK_ADDR, zeroLock.length), zeroLock)) {
+            throw new Exception("LOADER_LOCK 0x870FC100 清零回读校验不一致");
+        }
+
+        long[][] persistHeaders = {
+                {LUMINOL_APP_HEAP_REC_ADDR, LUMINOL_HEAP_PERSIST_MAGIC, 24L},
+                {LUMINOL_APP_VPAT_REC_ADDR, LUMINOL_VPAT_PERSIST_MAGIC, 16L},
+                {LUMINOL_BOOT_GUARD_ADDR, LUMINOL_BOOT_GUARD_MAGIC, 16L},
+        };
+        for (long[] rec : persistHeaders) {
+            long curMagic = u32LE(readBytes(t, rec[0], 4), 0);
+            if (curMagic != rec[1]) {
+                writeHalfwords(t, rec[0], new byte[(int) rec[2]]);
+            }
+        }
+        if (u32LE(readBytes(t, LUMINOL_PERSIST_LOG_ADDR, 4), 0) == 0xFFFFFFFFL) {
+            writeHalfwords(t, LUMINOL_PERSIST_LOG_ADDR, new byte[16]);
+        }
+
+        t.writeHalf(LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_PATCH[0]);
+        done[0]++;
+        t.writeHalf(LUMINOL_HOOK1_ADDR + 2L, LUMINOL_HOOK1_PATCH[1]);
+        done[0]++;
+        t.writeHalf(LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_PATCH[0]);
+        done[0]++;
+        t.writeHalf(LUMINOL_HOOK2_ADDR + 2L, LUMINOL_HOOK2_PATCH[1]);
+        done[0]++;
+        if ((t.readHalf(LUMINOL_HOOK1_ADDR) & 0xFFFF) != LUMINOL_HOOK1_PATCH[0]
+                || (t.readHalf(LUMINOL_HOOK1_ADDR + 2L) & 0xFFFF) != LUMINOL_HOOK1_PATCH[1]
+                || (t.readHalf(LUMINOL_HOOK2_ADDR) & 0xFFFF) != LUMINOL_HOOK2_PATCH[0]
+                || (t.readHalf(LUMINOL_HOOK2_ADDR + 2L) & 0xFFFF) != LUMINOL_HOOK2_PATCH[1]) {
+            throw new Exception("写入 Luminol RAM Hook 0x864759C6/0x86642F5C 回读校验不一致");
+        }
+        if (listener != null) listener.onProgress(total, total);
+
+        JSONObject res = new JSONObject();
+        res.put("ok", true);
+        res.put("enabled", true);
+        res.put("state", "staged");
+        res.put("loaderBytes", ldr.length);
+        JSONArray logs = new JSONArray();
+        logs.put(String.format(Locale.US,
+                "特征校验通过：MC801 固件 2.9（%d/%d Luminol 核心锚点吻合）",
+                LUMINOL_CORE_ANCHORS.length, LUMINOL_CORE_ANCHORS.length));
+        logs.put("已将 984 字节 Luminol Stage-1 引导器写入 RAM (0x870FA000) 并挂接按键引导 Hook（0 字节写入 Flash）");
+        logs.put("拔掉 USB（勿拔电池），拨动电源开关 OFF→ON（或按任意实体键）即可加载 SD 卡 S5_DK.BIN 与 MODS/");
+        res.put("logs", logs);
+        return res;
     }
 
     private static void writeBytesWithProgress(Transport t, long baseAddr, byte[] data,

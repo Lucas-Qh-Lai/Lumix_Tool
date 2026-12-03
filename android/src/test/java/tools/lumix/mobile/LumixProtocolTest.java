@@ -449,8 +449,9 @@ public class LumixProtocolTest {
         byte[] lumImg = LumixProtocol.buildLuminolPostboot2Image();
         assertEquals(2048, lumImg.length);
         assertEquals(
-                "1a6ff49d8040a98f71b5b5411ca20858df31e049f6eccc85d3dd252b776e50b5",
+                "584a9532c1cbffeddc2c7c9748e1e26201c1686df2a2d353a7f8deed9b15efb3",
                 LumixProtocol.sha256Hex(lumImg));
+        assertEquals(984, LumixProtocol.buildLuminolStage1Loader().length);
 
         byte[] pb2Buf = new byte[LumixProtocol.PB2_SIZE];
         java.util.Arrays.fill(pb2Buf, (byte) 0xFF);
@@ -458,6 +459,8 @@ public class LumixProtocolTest {
         // Runtime telemetry bytes 0x7E0..0x7EF may change without breaking installed_luminol match
         pb2Buf[0x7E4] = 0x42;
         assertEquals("installed_luminol", LumixProtocol.classifyPb2Bytes(pb2Buf)[0]);
+        // Legacy v1/v2 image carrying LOAD + LUM1 classifies as upgrade_luminol
+        LumixProtocol.putU32LE(pb2Buf, 12, 0x06643680L);
         pb2Buf[0x200] ^= (byte) 0xFF;
         assertEquals("upgrade_luminol", LumixProtocol.classifyPb2Bytes(pb2Buf)[0]);
 
@@ -465,8 +468,44 @@ public class LumixProtocolTest {
         JSONObject before = LumixProtocol.inspectUnlock(cam);
         assertTrue(before.getBoolean("luminolSupported"));
         assertFalse(before.getBoolean("permanentLuminol"));
+        assertFalse(before.getBoolean("ramLuminol"));
+        assertEquals("stock", before.getString("ramLuminolState"));
         assertEquals("stock", before.getString("pb2State"));
 
+        // Mode 1: Pure RAM enable -> staged -> restore -> stock
+        JSONObject ramOn = LumixProtocol.applyLuminolRam(cam, true, null);
+        assertTrue(ramOn.getBoolean("ok"));
+        assertEquals("staged", ramOn.getString("state"));
+        assertEquals(984, ramOn.getInt("loaderBytes"));
+        assertEquals("staged", LumixProtocol.inspectLuminolRam(cam));
+        assertTrue(LumixProtocol.inspectUnlock(cam).getBoolean("ramLuminol"));
+
+        JSONObject ramOff = LumixProtocol.applyLuminolRam(cam, false, null);
+        assertTrue(ramOff.getBoolean("ok"));
+        assertEquals("stock", ramOff.getString("state"));
+        assertEquals("stock", LumixProtocol.inspectLuminolRam(cam));
+
+        // Simulate S5_DK.BIN live with chained hooks + SDK3 loaded=1
+        cam.writeHalf(LumixProtocol.LUMINOL_HOOK1_ADDR, 0xF092);
+        cam.writeHalf(LumixProtocol.LUMINOL_HOOK1_ADDR + 2L, 0xD7B1);
+        cam.writeHalf(LumixProtocol.LUMINOL_HOOK2_ADDR, 0xF2C2);
+        cam.writeHalf(LumixProtocol.LUMINOL_HOOK2_ADDR + 2L, 0xDB39);
+        byte[] envActive = new byte[16];
+        LumixProtocol.putU32LE(envActive, 0, LumixProtocol.LUMINOL_ENV_MAGIC);
+        envActive[12] = 1;
+        LumixProtocol.writeHalfwords(cam, LumixProtocol.LUMINOL_BOOT_ENV_ADDR, envActive);
+        assertEquals("active", LumixProtocol.inspectLuminolRam(cam));
+        JSONObject noop = LumixProtocol.applyLuminolRam(cam, true, null);
+        assertTrue(noop.getBoolean("alreadyActive"));
+        try {
+            LumixProtocol.applyLuminolRam(cam, false, null);
+            fail("Expected refusal when S5_DK.BIN is active in RAM");
+        } catch (Exception expected) {
+            assertTrue(expected.getMessage().contains("拔出电池"));
+        }
+
+        // Mode 2: postboot2 Flash install -> trigger -> verify -> uninstall
+        cam.reset();
         JSONObject staged = LumixProtocol.stageFlashUnlock(cam, "install", false, "luminol", null);
         assertTrue(staged.getBoolean("ok"));
         assertTrue(staged.getBoolean("staged"));

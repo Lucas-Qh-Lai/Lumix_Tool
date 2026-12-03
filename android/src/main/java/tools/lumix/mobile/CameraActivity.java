@@ -551,6 +551,7 @@ public final class CameraActivity extends Activity {
 
             boolean longRunning = "scanMemory".equals(method) || "applySlots".equals(method)
                     || "restoreSlots".equals(method) || "setUnlock".equals(method)
+                    || "setLuminolRam".equals(method)
                     || "stageFlashUnlock".equals(method) || "verifyFlashUnlock".equals(method)
                     || "cancelFlashUnlock".equals(method)
                     || "setLut".equals(method) || "uploadLutSlot".equals(method)
@@ -575,6 +576,9 @@ public final class CameraActivity extends Activity {
                         break;
                     case "setUnlock":
                         result = rpcSetUnlock(args.getBoolean("unlock"), args.optBoolean("cinema", false));
+                        break;
+                    case "setLuminolRam":
+                        result = rpcSetLuminolRam(args.getBoolean("enable"));
                         break;
                     case "stageFlashUnlock":
                         result = rpcStageFlashUnlock(
@@ -1314,6 +1318,18 @@ public final class CameraActivity extends Activity {
             try {
                 JSONObject p = new JSONObject();
                 p.put("phase", unlock ? "unlock" : "lock");
+                p.put("done", done);
+                p.put("total", total);
+                emitProgress(p);
+            } catch (Exception ignored) {}
+        }));
+    }
+
+    private JSONObject rpcSetLuminolRam(boolean enable) throws Exception {
+        return withServiceTransport(true, transport -> LumixProtocol.applyLuminolRam(transport, enable, (done, total) -> {
+            try {
+                JSONObject p = new JSONObject();
+                p.put("phase", enable ? "luminol-ram-enable" : "luminol-ram-disable");
                 p.put("done", done);
                 p.put("total", total);
                 emitProgress(p);

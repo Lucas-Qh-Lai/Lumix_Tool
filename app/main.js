@@ -293,6 +293,7 @@ ipcMain.handle('set-unlock', (_event, payload) => {
     : payload === true;
   return deviceOperation('set-unlock', () => runtime.setUnlock(normalized));
 });
+ipcMain.handle('set-luminol-ram', (_event, enable) => deviceOperation('set-luminol-ram', () => runtime.setLuminolRam(enable === true)));
 ipcMain.handle('flash-stage', (_event, options) => deviceOperation('flash-stage', () => runtime.stageFlashUnlock(options || {})));
 ipcMain.handle('flash-verify', (_event, options) => deviceOperation('flash-verify', () => runtime.verifyFlashUnlock(options || {})));
 ipcMain.handle('flash-cancel', () => deviceOperation('flash-cancel', () => runtime.cancelFlashUnlock()));

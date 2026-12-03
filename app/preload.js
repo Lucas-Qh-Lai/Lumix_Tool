@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('api', {
       ? { enable: payload.enable === true, cinema: payload.cinema === true }
       : payload === true,
   ),
+  setLuminolRam: enable => ipcRenderer.invoke('set-luminol-ram', enable === true),
   stageFlashUnlock: options => ipcRenderer.invoke('flash-stage', options),
   verifyFlashUnlock: options => ipcRenderer.invoke('flash-verify', options),
   cancelFlashUnlock: () => ipcRenderer.invoke('flash-cancel'),

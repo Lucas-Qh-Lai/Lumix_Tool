@@ -247,17 +247,19 @@ OPTB_B64 = (
     "////////////////////////////AQAAAAAAAAAAAAAAAAAAAP////////////////////8="
 )
 
-# Luminol postboot2 bootstrapper (2 KiB LOAD container @ 0x076E7000 -> hooks 0x06643680 once,
-# installs 984 B Stage-1 loader @ 0x070FA000 + 2 key hooks 0x064759C6/0x06642F5C + zeroes
-# BOOT_ENV/APP_STATE while preserving warm-reboot S5BootGuard, then restores 0x06643680 to stock).
+# Luminol postboot2 v3 bootstrapper (2 KiB LOAD container @ 0x076E7000 -> hooks Online Manual
+# 0x068A35A6 once via 4-byte-aligned 12 B copy @ 0x068A35A4..0x068A35B0, installs 984 B Stage-1
+# loader @ 0x070FA000 + 2 key hooks 0x064759C6/0x06642F5C + zeroes BOOT_ENV/APP_STATE while
+# preserving warm-reboot S5BootGuard, restores 0x068A35A4..0x068A35B0 to stock, and returns to
+# stock 0x068A35A7 — zero FS/SD I/O inside thunk, zero boot/standby/key-task risk).
 LUMINOL_PB2_B64 = (
-    "TE9BRABwPAsAcDwLgDZkBog2ZAYgcG4HKHBuB//////f+ADwKXBuBy3p/1A5SDpJOkoBYEJgOkwg"
-    "iDpJiEJR0WCIOUmIQk3ROE0oiDhJiEJI0WiIN0mIQkTRN0g3SThKA2gLYAQwBDEEOvnRACM1STVK"
-    "C2AEMQQ6+9E0STRKC2AEMQQ6+9EIaDJOsEID0AtgS2CLYMtgEDEvSgtgBDEEOvvRLkguSSCAYYAu"
-    "SC5JKIBpgC5MLkgBIS5KIGBhYKFg4mAtS5hHLUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APABoA8H"
-    "IUwiSAEhJUogYGFgomAhS5hHIUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APCBNmQGgDZkhn+1BABq"
-    "0CBoxllHhs3xAABb/gAAXC9khnzwAADh/gAAAHJuhwCgD4fYAwAAAMAPhwBAAAAAACCHACAAAFM1"
-    "QkfwLwAAhPAAABvTAAC38gAAItoAAOB3bodMVU0xAKAPB3f/QAYnAEEG0boAAP//////////////"
+    "TE9BRABwPAsAcDwLpDWKBrA1igYgcG4HLHBuB//////V59/4BPAAvy1wbgct6f9QMkgzSTNKNEsB"
+    "YEJgg2AzTCCIM0mIQkHRYIgySYhCPdExTSiIMUmIQjjRaIgwSYhCNNEwSDBJMUoDaAtgBDAEMQQ6"
+    "+dEAIy5JLkoLYAQxBDr70S1JLUoLYAQxBDr70QhoK06wQgPQC2BLYItgy2AQMShKC2AEMQQ6+9En"
+    "SCdJIIBhgCdIJ0kogGmAJ0wnSAEhJ0ogYGFgoWDiYAbgIkwjSAEhJEogYGFgomAjS5hHI0uYRwAg"
+    "B+4RD7/zT4+/82+Pvej/UN/4APCnNYoGpDWKhtXncLUORgVGqSAb9sZZR4bN8QAAW/4AAFwvZIZ8"
+    "8AAA4f4AAABybocAoA+H2AMAAADAD4cAQAAAAAAghwAgAABTNUJH8C8AAITwAAAb0wAAt/IAACLa"
+    "AADgd26HTFVNMQCgDwfRugAAd/9ABicAQQb/////////////////////////////////////////"
     "////////////////////////////////////////////////////////////////////////////"
     "//////////////////////////////////////////////////////////////////////////8Q"
     "tQRGILFDaAErAdEA8Gz4IEa96BBASfUzmyDwHwMfMQFEIfAfAb/zT4+LQgLTv/NPj3BHB+46PyAz"
@@ -303,7 +305,31 @@ LUMINOL_CORE_ANCHORS = (
     (0x864759CA, (0xE11B,)),
     (0x86642F5A, (0x66A0,)),
     (0x86642F60, (0xB978,)),
+    (0x868A35A4, (0xE7D5,)),
+    (0x868A35A6, (0xB570, 0xF8DF)),
+    (0x868A35B2, (0x4CAE,)),
 )
+# Pure RAM Luminol Stage-1 Loader constants (0-byte Flash write, cleared on battery pull)
+LUMINOL_STAGE1_ADDR = 0x870FA000
+LUMINOL_STAGE1_EMBED_OFF = 0x200
+LUMINOL_STAGE1_SIZE = 984
+LUMINOL_BOOT_ENV_ADDR = 0x870FC000
+LUMINOL_BOOT_ENV_CLEAR_SIZE = 64
+LUMINOL_LOADER_LOCK_ADDR = 0x870FC100
+LUMINOL_APP_HEAP_REC_ADDR = 0x87200000
+LUMINOL_APP_VPAT_REC_ADDR = 0x87201000
+LUMINOL_BOOT_GUARD_ADDR = 0x87202000
+LUMINOL_PERSIST_LOG_ADDR = 0x87202040
+LUMINOL_ENV_MAGIC = 0x334B4453       # "SDK3"
+LUMINOL_BOOT_GUARD_MAGIC = 0x47423553  # "S5BG"
+LUMINOL_HEAP_PERSIST_MAGIC = 0x50483553  # "S5HP"
+LUMINOL_VPAT_PERSIST_MAGIC = 0x54505653  # "SVPT"
+LUMINOL_HOOK1_ADDR = 0x864759C6
+LUMINOL_HOOK1_STOCK = (0xF1CD, 0xFE5B)
+LUMINOL_HOOK1_PATCH = (0xF084, 0xD31B)
+LUMINOL_HOOK2_ADDR = 0x86642F5C
+LUMINOL_HOOK2_STOCK = (0xF07C, 0xFEE1)
+LUMINOL_HOOK2_PATCH = (0xF2B7, 0xDA22)
 
 # Real-Time JPEG Direct-Output 3D LUT (RAM-only, MC801 FW 2.9 verified)
 LUT_PAYLOADS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lut_payloads.json")
@@ -554,9 +580,34 @@ def classify_pb2_bytes(buf):
     if buf[2048:] == b"\xFF" * (PB2_SIZE - 2048):
         if buf[:0x28] == std_img[:0x28]:
             return "upgrade", digest
-        if buf[:0x28] == lum_img[:0x28]:
+        if buf[:4] == b"LOAD" and (buf[:0x28] == lum_img[:0x28] or buf[0x7E0:0x7E4] == b"LUM1"):
             return "upgrade_luminol", digest
     return "unknown", digest
+
+
+def build_luminol_stage1_loader():
+    img = build_luminol_pb2_image()
+    return img[LUMINOL_STAGE1_EMBED_OFF:LUMINOL_STAGE1_EMBED_OFF + LUMINOL_STAGE1_SIZE]
+
+
+def inspect_luminol_ram(svc):
+    """Read-only: classify pure-RAM Luminol Stage-1 hook and runtime status."""
+    vals = read_halves(svc, [
+        LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_ADDR + 2,
+        LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_ADDR + 2,
+    ])
+    h1 = (vals[0], vals[1])
+    h2 = (vals[2], vals[3])
+    if h1 == LUMINOL_HOOK1_STOCK and h2 == LUMINOL_HOOK2_STOCK:
+        return "stock"
+    env_raw = read_bytes(svc, LUMINOL_BOOT_ENV_ADDR, 16)
+    magic = struct.unpack_from("<I", env_raw, 0)[0]
+    loaded = env_raw[12]
+    if magic == LUMINOL_ENV_MAGIC and loaded == 1:
+        return "active"
+    if h1 == LUMINOL_HOOK1_PATCH and h2 == LUMINOL_HOOK2_PATCH:
+        return "staged"
+    return "partial"
 
 
 def verify_luminol_flash_anchors(svc):
@@ -676,9 +727,11 @@ def inspect_unlock(svc):
         permanent_installed = pb2_state in ("installed_standard", "installed_cinema")
         permanent_cinema = pb2_state == "installed_cinema"
         permanent_luminol = pb2_state == "installed_luminol"
+        ram_luminol_state = "stock"
         try:
             verify_luminol_flash_anchors(svc)
             luminol_supported = True
+            ram_luminol_state = inspect_luminol_ram(svc)
         except Exception:
             luminol_supported = False
 
@@ -707,6 +760,8 @@ def inspect_unlock(svc):
             "permanentCinema": permanent_cinema,
             "permanentLuminol": permanent_luminol,
             "luminolSupported": luminol_supported,
+            "ramLuminol": ram_luminol_state in ("staged", "active"),
+            "ramLuminolState": ram_luminol_state,
             "flashStaged": flash_staged,
         })
         if pb2_error:
@@ -714,18 +769,21 @@ def inspect_unlock(svc):
     except Exception as exc:  # wrong body, wrong addresses or a dropped USB frame
         info.update({"supported": False, "unlocked": False, "error": str(exc)})
         # Even if Open Gate video tables were modified (e.g. Luminol v_patch active on SD),
-        # still report Luminol postboot2 support/state when core anchors match V2.90!
+        # still report Luminol postboot2 & RAM support/state when core anchors match V2.90!
         try:
             verify_luminol_flash_anchors(svc)
             pb2_buf = read_bytes(svc, PB2_RAM_BASE, PB2_SIZE)
             pb2_state, pb2_sha256 = classify_pb2_bytes(pb2_buf)
             hook_vals = tuple(read_halves(svc, [FLASH_HOOK_ADDR, FLASH_HOOK_ADDR + 2]))
+            ram_luminol_state = inspect_luminol_ram(svc)
             info.update({
                 "luminolSupported": True,
                 "pb2State": pb2_state,
                 "pb2Sha256": pb2_sha256,
                 "pb2Supported": pb2_state != "unknown",
                 "permanentLuminol": pb2_state == "installed_luminol",
+                "ramLuminol": ram_luminol_state in ("staged", "active"),
+                "ramLuminolState": ram_luminol_state,
                 "flashStaged": hook_vals == FLASH_HOOK_PATCH,
             })
         except Exception:
@@ -1664,6 +1722,134 @@ def summarize_blocks(start, labels, block=1024):
              "kind": names[r["kind"]], "kib": (r["end"] - r["start"]) // 1024} for r in runs]
 
 
+def apply_luminol_ram(svc, enable):
+    """Apply or restore Pure-RAM Luminol Stage-1 loader (0-byte Flash write, cleared on battery pull)."""
+    verify_luminol_flash_anchors(svc)
+    state = inspect_luminol_ram(svc)
+    if state == "active":
+        if not enable:
+            raise RuntimeError(
+                "S5_DK.BIN 与插件当前已在内存中运行，为避免动态 Hook 残留，请直接拔出电池 5 秒后重新装回即可完全恢复原厂 RAM"
+            )
+        print("PROGRESS 1 1", flush=True)
+        return {
+            "ok": True,
+            "enabled": True,
+            "state": "active",
+            "alreadyActive": True,
+            "logs": ["Luminol Stage-1 与 S5_DK.BIN 当前已在 RAM 中运行，无需重复写入"],
+        }
+
+    vals = read_halves(svc, [
+        LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_ADDR + 2,
+        LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_ADDR + 2,
+    ])
+    h1 = (vals[0], vals[1])
+    h2 = (vals[2], vals[3])
+    if h1 not in (LUMINOL_HOOK1_STOCK, LUMINOL_HOOK1_PATCH) or h2 not in (LUMINOL_HOOK2_STOCK, LUMINOL_HOOK2_PATCH):
+        raise UnsupportedFirmware(
+            "Luminol Hook 区域指令异常 (0x864759C6=%04X %04X, 0x86642F5C=%04X %04X)，已拒绝写入"
+            % (h1[0], h1[1], h2[0], h2[1])
+        )
+
+    if not enable:
+        write_half(svc, LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_STOCK[0])
+        write_half(svc, LUMINOL_HOOK1_ADDR + 2, LUMINOL_HOOK1_STOCK[1])
+        write_half(svc, LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_STOCK[0])
+        write_half(svc, LUMINOL_HOOK2_ADDR + 2, LUMINOL_HOOK2_STOCK[1])
+        rb = read_halves(svc, [
+            LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_ADDR + 2,
+            LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_ADDR + 2,
+        ])
+        if tuple(rb[:2]) != LUMINOL_HOOK1_STOCK or tuple(rb[2:]) != LUMINOL_HOOK2_STOCK:
+            raise RuntimeError("恢复原厂 Hook 0x864759C6/0x86642F5C 回读校验不一致")
+        write_halfwords(svc, LUMINOL_BOOT_ENV_ADDR, b"\x00" * LUMINOL_BOOT_ENV_CLEAR_SIZE)
+        write_halfwords(svc, LUMINOL_LOADER_LOCK_ADDR, b"\x00" * 8)
+        print("PROGRESS 1 1", flush=True)
+        return {
+            "ok": True,
+            "enabled": False,
+            "state": "stock",
+            "logs": [
+                "已恢复原厂 RAM Hook（0x864759C6 / 0x86642F5C）并清理引导状态（0 字节写入 Flash）",
+            ],
+        }
+
+    ldr = build_luminol_stage1_loader()
+    # Disarm hooks before refreshing Stage-1 code cave if already staged
+    if state == "staged":
+        write_half(svc, LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_STOCK[0])
+        write_half(svc, LUMINOL_HOOK1_ADDR + 2, LUMINOL_HOOK1_STOCK[1])
+        write_half(svc, LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_STOCK[0])
+        write_half(svc, LUMINOL_HOOK2_ADDR + 2, LUMINOL_HOOK2_STOCK[1])
+
+    total = len(ldr) // 2 + (LUMINOL_BOOT_ENV_CLEAR_SIZE // 2) + 4 + 4
+    done = [0]
+    _write_bytes_with_progress(svc, LUMINOL_STAGE1_ADDR, ldr, done, total, step=32)
+    if read_bytes(svc, LUMINOL_STAGE1_ADDR, len(ldr)) != ldr:
+        raise RuntimeError("Stage-1 引导器 0x870FA000 984 字节回读校验不一致")
+
+    # Zero S5BootstrapEnv (64 B) and S5_LOADER_LOCK_ADDR (8 B, stock is 0xFF which would deadlock!)
+    zero_env = b"\x00" * LUMINOL_BOOT_ENV_CLEAR_SIZE
+    _write_bytes_with_progress(svc, LUMINOL_BOOT_ENV_ADDR, zero_env, done, total, step=32)
+    if read_bytes(svc, LUMINOL_BOOT_ENV_ADDR, len(zero_env)) != zero_env:
+        raise RuntimeError("BOOT_ENV 0x870FC000 清零回读校验不一致")
+
+    zero_lock = b"\x00" * 8
+    _write_bytes_with_progress(svc, LUMINOL_LOADER_LOCK_ADDR, zero_lock, done, total, step=4)
+    if read_bytes(svc, LUMINOL_LOADER_LOCK_ADDR, len(zero_lock)) != zero_lock:
+        raise RuntimeError("LOADER_LOCK 0x870FC100 清零回读校验不一致")
+
+    # Clean persistent state headers on cold stock 0xFF while preserving live S5HP/SVPT/S5BG records
+    for addr, magic_ok, size in (
+        (LUMINOL_APP_HEAP_REC_ADDR, LUMINOL_HEAP_PERSIST_MAGIC, 24),
+        (LUMINOL_APP_VPAT_REC_ADDR, LUMINOL_VPAT_PERSIST_MAGIC, 16),
+        (LUMINOL_BOOT_GUARD_ADDR, LUMINOL_BOOT_GUARD_MAGIC, 16),
+    ):
+        cur_magic = struct.unpack_from("<I", read_bytes(svc, addr, 4), 0)[0]
+        if cur_magic != magic_ok:
+            write_halfwords(svc, addr, b"\x00" * size)
+    if struct.unpack_from("<I", read_bytes(svc, LUMINOL_PERSIST_LOG_ADDR, 4), 0)[0] == 0xFFFFFFFF:
+        write_halfwords(svc, LUMINOL_PERSIST_LOG_ADDR, b"\x00" * 16)
+
+    write_half(svc, LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_PATCH[0])
+    done[0] += 1
+    write_half(svc, LUMINOL_HOOK1_ADDR + 2, LUMINOL_HOOK1_PATCH[1])
+    done[0] += 1
+    write_half(svc, LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_PATCH[0])
+    done[0] += 1
+    write_half(svc, LUMINOL_HOOK2_ADDR + 2, LUMINOL_HOOK2_PATCH[1])
+    done[0] += 1
+    rb = read_halves(svc, [
+        LUMINOL_HOOK1_ADDR, LUMINOL_HOOK1_ADDR + 2,
+        LUMINOL_HOOK2_ADDR, LUMINOL_HOOK2_ADDR + 2,
+    ])
+    if tuple(rb[:2]) != LUMINOL_HOOK1_PATCH or tuple(rb[2:]) != LUMINOL_HOOK2_PATCH:
+        raise RuntimeError("写入 Luminol RAM Hook 0x864759C6/0x86642F5C 回读校验不一致")
+    print("PROGRESS %d %d" % (total, total), flush=True)
+
+    return {
+        "ok": True,
+        "enabled": True,
+        "state": "staged",
+        "loaderBytes": len(ldr),
+        "logs": [
+            "特征校验通过：MC801 固件 2.9（%d/%d Luminol 核心锚点吻合）"
+            % (len(LUMINOL_CORE_ANCHORS), len(LUMINOL_CORE_ANCHORS)),
+            "已将 984 字节 Luminol Stage-1 引导器写入 RAM (0x870FA000) 并挂接按键引导 Hook（0 字节写入 Flash）",
+            "拔掉 USB（勿拔电池），拨动电源开关 OFF→ON（或按任意实体键）即可加载 SD 卡 S5_DK.BIN 与 MODS/",
+        ],
+    }
+
+
+def cmd_set_luminol_ram(enable):
+    svc = protocol().Service(settle=0.002)
+    try:
+        print(json.dumps(apply_luminol_ram(svc, enable)))
+    finally:
+        svc.close()
+
+
 def cmd_set_unlock(enable, cinema=False):
     svc = protocol().Service(settle=0.002)
     try:
@@ -1837,7 +2023,7 @@ def cmd_dump_mem(start, length, out_path, include_identify=False, require_v29=Fa
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["status", "dump", "dump-mem", "apply", "apply-id", "apply-slot",
-                                    "restore", "restore-id", "scan", "set-unlock",
+                                    "restore", "restore-id", "scan", "set-unlock", "set-luminol-ram",
                                     "flash-stage", "flash-verify", "flash-cancel",
                                     "set-lut", "upload-lut", "set-update-bypass"])
     ap.add_argument("args", nargs="*")
@@ -1877,6 +2063,10 @@ def main():
         if len(a.args) == 2 and a.args[1] not in ("0", "1"):
             raise ValueError("set-unlock cinema flag must be 0 or 1")
         cmd_set_unlock(a.args[0] == "1", cinema=cinema)
+    elif a.cmd == "set-luminol-ram":
+        if len(a.args) != 1 or a.args[0] not in ("0", "1"):
+            raise ValueError("set-luminol-ram requires 0 or 1")
+        cmd_set_luminol_ram(a.args[0] == "1")
     elif a.cmd == "flash-stage":
         if len(a.args) not in (1, 2, 3) or a.args[0] not in ("install", "uninstall"):
             raise ValueError("flash-stage requires <install|uninstall> [cinema:0|1] [opengate|luminol]")

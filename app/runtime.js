@@ -82,6 +82,7 @@ class Runtime {
       scenario: 'connected', failNext: false, custom: false,
       unlock: false, cinema: false, pb2State: 'stock', flashStaged: false,
       stagedFlash: null, flashTriggered: false,
+      ramLuminolState: 'stock',
       lut: { enabled: false, mode: 'stock', playbackFix: false },
       updateBypass: false,
       driverScenario: 'ok', driverResult: 'success',
@@ -418,6 +419,57 @@ class Runtime {
     if (this.platform !== 'win32') return { ok: false, error: '实机解锁需要 Windows WinUSB 环境。' };
     this.progressPhase = enable ? 'unlock' : 'lock';
     try { return await this.run(['set-unlock', enable ? '1' : '0', wantCinema ? '1' : '0']); }
+    finally { this.progressPhase = null; }
+  }
+
+  async setLuminolRam(enable) {
+    if (typeof enable !== 'boolean') {
+      return { ok: false, error: 'Luminol RAM 引导参数无效。' };
+    }
+    if (this.mock) {
+      if (this.mockState.scenario === 'unverified') {
+        return { ok: false, supported: false, error: '固件特征不匹配，仅支持初代 DC-S5 (MC801) 官方固件 2.9' };
+      }
+      if (!['connected', 'region-not-free'].includes(this.mockState.scenario)) {
+        return { ok: false, error: '模拟设备未就绪，请先连接相机。' };
+      }
+      if (!enable && this.mockState.ramLuminolState === 'active') {
+        return {
+          ok: false,
+          error: 'S5_DK.BIN 与插件当前已在内存中运行，为避免动态 Hook 残留，请直接拔出电池 5 秒后重新装回即可完全恢复原厂 RAM',
+        };
+      }
+      this.progressPhase = enable ? 'luminol-ram-enable' : 'luminol-ram-disable';
+      const total = enable ? 12 : 1;
+      try {
+        for (let step = 1; step <= total; step++) {
+          await new Promise(resolve => setTimeout(resolve, 35));
+          this.emitProgress({ done: step, total });
+        }
+        if (enable && this.mockState.ramLuminolState === 'active') {
+          return {
+            ok: true,
+            enabled: true,
+            state: 'active',
+            alreadyActive: true,
+            logs: ['Luminol Stage-1 与 S5_DK.BIN 当前已在 RAM 中运行，无需重复写入'],
+          };
+        }
+        this.mockState.ramLuminolState = enable ? 'staged' : 'stock';
+        return {
+          ok: true,
+          enabled: enable,
+          state: this.mockState.ramLuminolState,
+          ...(enable ? { loaderBytes: 984 } : {}),
+          logs: [enable
+            ? '已将 984 字节 Luminol Stage-1 引导器写入 RAM (0x870FA000)（0 字节写入 Flash）'
+            : '已恢复原厂 RAM Hook（0x864759C6 / 0x86642F5C）并清理引导状态（0 字节写入 Flash）'],
+        };
+      } finally { this.progressPhase = null; }
+    }
+    if (this.platform !== 'win32') return { ok: false, error: '实机写入需要 Windows WinUSB 环境。' };
+    this.progressPhase = enable ? 'luminol-ram-enable' : 'luminol-ram-disable';
+    try { return await this.run(['set-luminol-ram', enable ? '1' : '0']); }
     finally { this.progressPhase = null; }
   }
 
@@ -901,6 +953,8 @@ class Runtime {
         permanentCinema,
         permanentLuminol,
         luminolSupported: scenario !== 'unverified',
+        ramLuminol: scenario !== 'unverified' && ['staged', 'active'].includes(this.mockState.ramLuminolState || 'stock'),
+        ramLuminolState: scenario === 'unverified' ? 'stock' : (this.mockState.ramLuminolState || 'stock'),
         flashStaged: scenario !== 'unverified' && !!this.mockState.flashStaged,
         ...(scenario === 'unverified' ? { error: '固件特征不匹配，仅支持初代 DC-S5 (MC801) 官方固件 2.9' } : {}),
       };

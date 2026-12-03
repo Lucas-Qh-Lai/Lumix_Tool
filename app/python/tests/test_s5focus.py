@@ -844,6 +844,8 @@ class LuminolPostboot2Tests(unittest.TestCase):
                 self.svc.put(addr, struct.pack('<H', stock))
         for addr, allowed in focus.LUMINOL_CORE_ANCHORS:
             self.svc.put(addr, struct.pack('<H', allowed[0]))
+        self.svc.put(focus.LUMINOL_HOOK1_ADDR, struct.pack('<HH', *focus.LUMINOL_HOOK1_STOCK))
+        self.svc.put(focus.LUMINOL_HOOK2_ADDR, struct.pack('<HH', *focus.LUMINOL_HOOK2_STOCK))
         for k, val in enumerate(focus.FLASH_HOOK_REGION_STOCK):
             self.svc.put(focus.FLASH_HOOK_REGION_ADDR + k * 2, struct.pack('<H', val))
         pb2 = bytearray(b'\xFF' * focus.PB2_SIZE)
@@ -863,8 +865,11 @@ class LuminolPostboot2Tests(unittest.TestCase):
         self.assertEqual(len(img), 2048)
         self.assertEqual(
             hashlib.sha256(img).hexdigest(),
-            '1a6ff49d8040a98f71b5b5411ca20858df31e049f6eccc85d3dd252b776e50b5',
+            '584a9532c1cbffeddc2c7c9748e1e26201c1686df2a2d353a7f8deed9b15efb3',
         )
+        # Verify v3 LOAD header targets 4-byte-aligned Online Manual 0x068A35A4..0x068A35B0
+        magic, _b0, _b1, dst_s, dst_e, src_s, src_e, _pad = struct.unpack_from('<8I', img, 0)
+        self.assertEqual((magic, dst_s, dst_e, src_s, src_e), (0x44414F4C, 0x068A35A4, 0x068A35B0, 0x076E7020, 0x076E702C))
         # Matches even when runtime telemetry bytes at 0x7E0..0x7EF are updated in RAM
         buf = bytearray(b'\xFF' * focus.PB2_SIZE)
         buf[:2048] = img
@@ -872,10 +877,57 @@ class LuminolPostboot2Tests(unittest.TestCase):
         state, _ = focus.classify_pb2_bytes(bytes(buf))
         self.assertEqual(state, 'installed_luminol')
 
-        # Modified payload with same 0x28 header classifies as upgrade_luminol
-        buf[0x200] ^= 0xFF
-        state_upg, _ = focus.classify_pb2_bytes(bytes(buf))
+        # Legacy v1/v2 LOAD image carrying "LUM1" telemetry classifies as upgrade_luminol
+        legacy = bytearray(buf)
+        struct.pack_into('<I', legacy, 12, 0x06643680)
+        legacy[0x200] ^= 0xFF
+        state_upg, _ = focus.classify_pb2_bytes(bytes(legacy))
         self.assertEqual(state_upg, 'upgrade_luminol')
+
+    def test_luminol_pure_ram_lifecycle_and_live_active_guard(self):
+        self.seed_luminol_camera()
+        # Simulate cold stock 0xFF in BOOT_ENV / LOADER_LOCK / S5BootGuard
+        self.svc.put(focus.LUMINOL_BOOT_ENV_ADDR, b'\xFF' * 64)
+        self.svc.put(focus.LUMINOL_LOADER_LOCK_ADDR, b'\xFF' * 8)
+        self.svc.put(focus.LUMINOL_BOOT_GUARD_ADDR, b'\xFF' * 16)
+
+        before = focus.inspect_unlock(self.svc)
+        self.assertEqual(before['ramLuminolState'], 'stock')
+        self.assertFalse(before['ramLuminol'])
+
+        # Enable Pure RAM via CLI
+        lines = self.cli(['set-luminol-ram', '1'])
+        res = json.loads(lines[-1])
+        self.assertTrue(res['ok'])
+        self.assertTrue(res['enabled'])
+        self.assertEqual(res['state'], 'staged')
+        self.assertEqual(res['loaderBytes'], 984)
+        self.assertEqual(self.svc.get(focus.LUMINOL_STAGE1_ADDR, 984), focus.build_luminol_stage1_loader())
+        self.assertEqual(self.svc.get(focus.LUMINOL_LOADER_LOCK_ADDR, 8), b'\x00' * 8)
+        self.assertEqual(focus.inspect_unlock(self.svc)['ramLuminolState'], 'staged')
+
+        # Disable Pure RAM before S5_DK.BIN loads -> restores stock hooks
+        dlines = self.cli(['set-luminol-ram', '0'])
+        dres = json.loads(dlines[-1])
+        self.assertTrue(dres['ok'])
+        self.assertEqual(dres['state'], 'stock')
+        self.assertEqual(focus.inspect_luminol_ram(self.svc), 'stock')
+
+        # Simulate S5_DK.BIN live in RAM (chaining dynamic hooks over 0x864759C6/0x86642F5C + SDK3 loaded=1)
+        self.svc.put(focus.LUMINOL_HOOK1_ADDR, bytes.fromhex('92f0b1d7'))
+        self.svc.put(focus.LUMINOL_HOOK2_ADDR, bytes.fromhex('c2f239db'))
+        self.svc.put(focus.LUMINOL_BOOT_ENV_ADDR, struct.pack('<IIIb', focus.LUMINOL_ENV_MAGIC, 3, 0x34, 1) + b'\x00\x00\x00')
+        self.assertEqual(focus.inspect_luminol_ram(self.svc), 'active')
+        self.assertTrue(focus.inspect_unlock(self.svc)['ramLuminol'])
+
+        # Re-enabling while active is a safe no-op; disabling refuses cleanly with battery-pull advice
+        with contextlib.redirect_stdout(io.StringIO()):
+            noop = focus.apply_luminol_ram(self.svc, True)
+        self.assertTrue(noop['ok'])
+        self.assertTrue(noop['alreadyActive'])
+        with self.assertRaises(RuntimeError) as ctx:
+            focus.apply_luminol_ram(self.svc, False)
+        self.assertIn('拔出电池', str(ctx.exception))
 
     def test_luminol_stage_verify_uninstall_and_cli(self):
         self.seed_luminol_camera()

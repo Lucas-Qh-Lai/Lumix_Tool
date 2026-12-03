@@ -619,18 +619,35 @@ test('FirmwareUpdate UI renders warning, steps, offline verifier, safety gates, 
     assert.ok(disconnectedHtml.includes('id="fwConnectBtn"'));
     assert.ok(disconnectedHtml.includes('id="btnPickFirmware"'));
 
-    // Flash-Free Luminol postboot2 card (Desktop + Mobile)
+    // Flash-Free Luminol Dual-Mode card (Desktop + Mobile)
     const lumStockHtml = render(base(makeBypass({}), {
-      unlock: { supported: true, luminolSupported: true, pb2State: 'stock', pb2Supported: true, permanentLuminol: false, flashStaged: false },
+      unlock: {
+        supported: true, luminolSupported: true, pb2State: 'stock', pb2Supported: true,
+        permanentLuminol: false, flashStaged: false, ramLuminol: false, ramLuminolState: 'stock',
+      },
     }));
     assert.ok(lumStockHtml.includes('id="fwLuminolCard"'));
+    assert.ok(lumStockHtml.includes('id="fwLuminolRamSection"'));
+    assert.ok(lumStockHtml.includes('id="btnEnableLuminolRam"'));
+    assert.ok(!lumStockHtml.includes('id="btnDisableLuminolRam"'));
+    assert.ok(lumStockHtml.includes('id="fwLuminolFlashSection"'));
     assert.ok(lumStockHtml.includes('id="btnInstallLuminolPb2"'));
     assert.ok(!lumStockHtml.includes('id="btnUninstallLuminolPb2"'));
+
+    const lumRamStagedHtml = render(base(makeBypass({}), {
+      unlock: {
+        supported: true, luminolSupported: true, pb2State: 'stock', pb2Supported: true,
+        permanentLuminol: false, flashStaged: false, ramLuminol: true, ramLuminolState: 'staged',
+      },
+    }));
+    assert.ok(lumRamStagedHtml.includes('id="btnDisableLuminolRam"'));
+    assert.ok(lumRamStagedHtml.includes('id="fwLuminolRamDoneAlert"'));
 
     const lumInstalledHtml = render(base(makeBypass({}), {
       unlock: { supported: true, luminolSupported: true, pb2State: 'installed_luminol', pb2Supported: true, permanentLuminol: true, flashStaged: false },
     }));
     assert.ok(lumInstalledHtml.includes('id="btnUninstallLuminolPb2"'));
+    assert.ok(lumInstalledHtml.includes('在线手册'));
 
     const lumStagedHtml = render(base(makeBypass({}), {
       unlock: { supported: true, luminolSupported: true, pb2State: 'stock', pb2Supported: true, permanentLuminol: false, flashStaged: true },
@@ -644,17 +661,22 @@ test('FirmwareUpdate UI renders warning, steps, offline verifier, safety gates, 
         connected: true,
         body_version: '0x0290',
         updateBypass: makeBypass({}),
-        unlock: { supported: true, luminolSupported: true, pb2State: 'installed_luminol', pb2Supported: true, permanentLuminol: true, flashStaged: false },
+        unlock: {
+          supported: true, luminolSupported: true, pb2State: 'installed_luminol', pb2Supported: true,
+          permanentLuminol: true, flashStaged: false, ramLuminol: true, ramLuminolState: 'staged',
+        },
       },
     }));
     assert.ok(mobileLumHtml.includes('id="fwLuminolCard"'));
+    assert.ok(mobileLumHtml.includes('id="btnEnableLuminolRam"'));
+    assert.ok(mobileLumHtml.includes('id="btnDisableLuminolRam"'));
     assert.ok(mobileLumHtml.includes('id="btnUninstallLuminolPb2"'));
   } finally {
     await server.close();
   }
 });
 
-test('mock runtime supports Luminol postboot2 stage -> trigger -> verify -> uninstall lifecycle', async () => {
+test('mock runtime supports Luminol Dual-Mode (Pure RAM + postboot2 Flash) lifecycle', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumix-luminol-pb2-'));
   try {
     const rt = new Runtime({
@@ -668,6 +690,20 @@ test('mock runtime supports Luminol postboot2 stage -> trigger -> verify -> unin
     assert.equal(st0.unlock.pb2State, 'stock');
     assert.equal(st0.unlock.luminolSupported, true);
     assert.equal(st0.unlock.permanentLuminol, false);
+    assert.equal(st0.unlock.ramLuminol, false);
+    assert.equal(st0.unlock.ramLuminolState, 'stock');
+
+    // Mode 1: Pure RAM enable -> staged -> restore -> stock
+    const ramOn = await rt.setLuminolRam(true);
+    assert.equal(ramOn.ok, true);
+    assert.equal(ramOn.state, 'staged');
+    assert.equal(ramOn.loaderBytes, 984);
+    assert.equal((await rt.status()).unlock.ramLuminol, true);
+    assert.equal((await rt.status()).unlock.ramLuminolState, 'staged');
+    const ramOff = await rt.setLuminolRam(false);
+    assert.equal(ramOff.ok, true);
+    assert.equal(ramOff.state, 'stock');
+    assert.equal((await rt.status()).unlock.ramLuminol, false);
 
     const staged = await rt.stageFlashUnlock({ action: 'install', cinema: false, profile: 'luminol' });
     assert.equal(staged.ok, true);
