@@ -301,8 +301,11 @@ public final class LumixProtocol {
             {0x8640FF76L, 0xB5F8L, -1L},
             {0x86410026L, 0xB508L, -1L},
             {0x86643680L, 0xB57FL, 0xF8DFL},
-            {0x864759C6L, 0xF1CDL, 0xF084L},
-            {0x86642F5CL, 0xF07CL, 0xF2B7L},
+            {0x86643688L, 0x287DL, -1L},
+            {0x864759C4L, 0x68E0L, -1L},
+            {0x864759CAL, 0xE11BL, -1L},
+            {0x86642F5AL, 0x66A0L, -1L},
+            {0x86642F60L, 0xB978L, -1L},
     };
 
     // Real-Time JPEG Direct-Output 3D LUT (RAM-only, MC801 FW 2.9 verified)
