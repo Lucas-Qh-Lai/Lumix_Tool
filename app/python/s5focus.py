@@ -247,6 +247,61 @@ OPTB_B64 = (
     "////////////////////////////AQAAAAAAAAAAAAAAAAAAAP////////////////////8="
 )
 
+# Luminol postboot2 bootstrapper (2 KiB LOAD container @ 0x076E7000 -> hooks 0x06643680 once,
+# installs 984 B Stage-1 loader @ 0x070FA000 + 2 key hooks 0x064759C6/0x06642F5C + zeroes
+# BOOT_ENV/APP_STATE while preserving warm-reboot S5BootGuard, then restores 0x06643680 to stock).
+LUMINOL_PB2_B64 = (
+    "TE9BRABwPAsAcDwLgDZkBog2ZAYgcG4HKHBuB//////f+ADwKXBuBy3p/1A5SDpJOkoBYEJgOkwg"
+    "iDpJiEJR0WCIOUmIQk3ROE0oiDhJiEJI0WiIN0mIQkTRN0g3SThKA2gLYAQwBDEEOvnRACM1STVK"
+    "C2AEMQQ6+9E0STRKC2AEMQQ6+9EIaDJOsEID0AtgS2CLYMtgEDEvSgtgBDEEOvvRLkguSSCAYYAu"
+    "SC5JKIBpgC5MLkgBIS5KIGBhYKFg4mAtS5hHLUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APABoA8H"
+    "IUwiSAEhJUogYGFgomAhS5hHIUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APCBNmQGgDZkhn+1BABq"
+    "0CBoxllHhs3xAABb/gAAXC9khnzwAADh/gAAAHJuhwCgD4fYAwAAAMAPhwBAAAAAACCHACAAAFM1"
+    "QkfwLwAAhPAAABvTAAC38gAAItoAAOB3bodMVU0xAKAPB3f/QAYnAEEG0boAAP//////////////"
+    "////////////////////////////////////////////////////////////////////////////"
+    "//////////////////////////////////////////////////////////////////////////8Q"
+    "tQRGILFDaAErAdEA8Gz4IEa96BBASfUzmyDwHwMfMQFEIfAfAb/zT4+LQgLTv/NPj3BHB+46PyAz"
+    "9ucg8B8DHzEBRCHwHwG/80+Pi0IC07/zT49wRwfuPj8gM/bnCLX/99v/ACMH7hE/B+4VPwfu1T+/"
+    "80+Pv/Nvjwi9MLVP8P8zAUQITYhCAdHYQzC9EPgBK1NACCJD8wAEAToE6gUEhOpTA/fR7ucgg7jt"
+    "f7UGRgxIDUYAJP/3wf8AlAKrAZMBRitGIkYwRs3pAkQ49xjXMLkESClG//ex/wOYBLBwvSBG++cA"
+    "xA8HoEuhSBpoLenwT5GwgkIe0J5MGkYAIQL4ARuiQvvRAyKagJtK2YA0IZlg2mGZShpimUpaYplK"
+    "mmKZStpiT/QAYhpjv/Nfjxhgjkj/93L/jUgDe8O5Q3uzuZJKASNS6AAfQugANAAs+dG/81uPWbkC"
+    "exq5QnsC8P8GQrGCSwAiv/Nbj8P4ACERsL3o8I+GSt/4HJIRaElFDdFSaAEqCtlDcwUjg3M0If/3"
+    "RP+/81uPwPgAYejnc0oBJAAnE2kBMxNhe0sBkwGdDfESAwWXB6pV+AQLBanN6QZ3rfgScAGVLPfu"
+    "1QAoQPC6gAeaASMFmAap4fZ83wVGAChA8LCABpggIf/3YP8DRgaYICsE0AAh3/az3wIkouBiSwiq"
+    "ZkkT+AFLi0IC+AFL+dFjSwiamkLt0QmbAyvq0Qqbs/Hib+bRDJxjHrP1gC/h0t34NKDE9YAjmkXb"
+    "2N34LIC48eJv1tME8eJjmEUCk9HSGPABD87QT/AACyJGBpiy9QBvA5IRRii/T/QAYf/3Hv+YsQOa"
+    "ACEB8eFsDPX4LJz4AOQB6wsMATGIQgzx4myM+ADg8NESGoNE4NEGmAAh3/Zf31xFTdEhRk/w4mD/"
+    "9+b+DpsCRphCVtEAI6pFPdE0TU/w4mAE6woB3/igoP/3x/4raBAhLkhLRR+/xfgAkAAja2CrYGto"
+    "ATNrYKtoATOrYOpg//eS/or4D2AAI8r4FEBQRsr4GCCK+A4wwEcCRgAof/Rzr2hgECEdSP/3fv6/"
+    "81+PASM0IYr4DDBQRv/3df6/81uPyvgAIRnnAplLVQE1u+cEJHMcASbbsgIrf/QurwZINCGEc//3"
+    "YP4AI7/zW4/A+AAxA+cDJOznAL8AwA8HU0RLMzTADwcboA8HPaAPB1+gDwd9oA8HAMQPBwDBDwcA"
+    "ICAHUzVCR9CjDwcgxA8HUzVESwi1//ef/r3oCEDF9bicAABBOlxTNV9ESy5CSU4AQjpcUzVfREsu"
+    "QklOAAAAtKMPB8GjDwf/////////////////////////////////////////////////////////"
+    "////////////////////////////////////////////////////////////////////////////"
+    "////////////////////////////////////////////////////////////////////////////"
+    "////////////////////////////////////////////////////////////////////////////"
+    "////////////////////////////////////////////////////////////////////////////"
+    "////////////////////////////////////////////////////////////////////////////"
+    "////////////////////////////////////////////////////////////////////////////"
+    "////////////////////////////////////////////////////////////////////////////"
+    "////////////////////////////////////////////////////////////////////////////"
+    "////////////////////////////TFVNMQAAAAAAAAAAAAAAAP////////////////////8="
+)
+LUMINOL_CORE_ANCHORS = (
+    (0x866930E6, (0xD00A,)),
+    (0x866930F0, (0x2805,)),
+    (0x86809784, (0xE92D,)),
+    (0x86809992, (0xB570,)),
+    (0x86860964, (0x2801,)),
+    (0x86860990, (0x2008,)),
+    (0x8640FF76, (0xB5F8,)),
+    (0x86410026, (0xB508,)),
+    (0x86643680, (0xB57F, 0xF8DF)),
+    (0x864759C6, (0xF1CD, 0xF084)),
+    (0x86642F5C, (0xF07C, 0xF2B7)),
+)
+
 # Real-Time JPEG Direct-Output 3D LUT (RAM-only, MC801 FW 2.9 verified)
 LUT_PAYLOADS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lut_payloads.json")
 LUT_PAYLOAD_ADDR = 0x86370000
@@ -456,6 +511,13 @@ def build_postboot2_image(include_cinema=False):
     return bytes(img)
 
 
+def build_luminol_pb2_image():
+    img = base64.b64decode(LUMINOL_PB2_B64)
+    if len(img) != 2048 or struct.unpack_from("<I", img, 0)[0] != 0x44414F4C:
+        raise RuntimeError("unexpected Luminol postboot2 image")
+    return img
+
+
 def make_stock_pb2():
     out = bytearray(b"\xFF" * 2048)
     hdr = (0x44414F4C, 0x0B3C7000, 0x0B3C7000, 0x0B3C7000,
@@ -483,9 +545,31 @@ def classify_pb2_bytes(buf):
     cin_img = build_postboot2_image(True)
     if matches_pb2_image(buf, cin_img):
         return "installed_cinema", digest
-    if buf[:0x28] == std_img[:0x28] and buf[2048:] == b"\xFF" * (PB2_SIZE - 2048):
-        return "upgrade", digest
+    lum_img = build_luminol_pb2_image()
+    if matches_pb2_image(buf, lum_img):
+        return "installed_luminol", digest
+    if buf[2048:] == b"\xFF" * (PB2_SIZE - 2048):
+        if buf[:0x28] == std_img[:0x28]:
+            return "upgrade", digest
+        if buf[:0x28] == lum_img[:0x28]:
+            return "upgrade_luminol", digest
     return "unknown", digest
+
+
+def verify_luminol_flash_anchors(svc):
+    ver = read_body_version(svc)
+    if ver not in VERIFIED_BODY_VERSIONS:
+        raise UnsupportedFirmware(
+            "机身版本不匹配 (0x%04X)，仅支持初代 DC-S5 (MC801) 官方固件 2.9" % ver
+        )
+    addrs = [addr for addr, _allowed in LUMINOL_CORE_ANCHORS]
+    values = read_halves(svc, addrs)
+    for (addr, allowed), value in zip(LUMINOL_CORE_ANCHORS, values):
+        if value not in allowed:
+            raise UnsupportedFirmware(
+                "Luminol 引导锚点不匹配 (0x%08X = 0x%04X)，仅支持初代 DC-S5 (MC801) 固件 2.9"
+                % (addr, value)
+            )
 
 
 def verify_unlock_signatures(svc):
@@ -588,6 +672,12 @@ def inspect_unlock(svc):
 
         permanent_installed = pb2_state in ("installed_standard", "installed_cinema")
         permanent_cinema = pb2_state == "installed_cinema"
+        permanent_luminol = pb2_state == "installed_luminol"
+        try:
+            verify_luminol_flash_anchors(svc)
+            luminol_supported = True
+        except Exception:
+            luminol_supported = False
 
         unlocked = ram_unlocked or permanent_installed
         cinema_mode = ram_cinema or permanent_cinema
@@ -612,12 +702,31 @@ def inspect_unlock(svc):
             "pb2Supported": pb2_supported,
             "permanentInstalled": permanent_installed,
             "permanentCinema": permanent_cinema,
+            "permanentLuminol": permanent_luminol,
+            "luminolSupported": luminol_supported,
             "flashStaged": flash_staged,
         })
         if pb2_error:
             info["pb2Error"] = pb2_error
     except Exception as exc:  # wrong body, wrong addresses or a dropped USB frame
         info.update({"supported": False, "unlocked": False, "error": str(exc)})
+        # Even if Open Gate video tables were modified (e.g. Luminol v_patch active on SD),
+        # still report Luminol postboot2 support/state when core anchors match V2.90!
+        try:
+            verify_luminol_flash_anchors(svc)
+            pb2_buf = read_bytes(svc, PB2_RAM_BASE, PB2_SIZE)
+            pb2_state, pb2_sha256 = classify_pb2_bytes(pb2_buf)
+            hook_vals = tuple(read_halves(svc, [FLASH_HOOK_ADDR, FLASH_HOOK_ADDR + 2]))
+            info.update({
+                "luminolSupported": True,
+                "pb2State": pb2_state,
+                "pb2Sha256": pb2_sha256,
+                "pb2Supported": pb2_state != "unknown",
+                "permanentLuminol": pb2_state == "installed_luminol",
+                "flashStaged": hook_vals == FLASH_HOOK_PATCH,
+            })
+        except Exception:
+            info.setdefault("luminolSupported", False)
     return info
 
 
@@ -780,13 +889,19 @@ def disarm_flash_hook_and_scratch(svc):
     clear_flash_scratch(svc)
 
 
-def stage_flash_unlock(svc, action, cinema=False):
+def stage_flash_unlock(svc, action, cinema=False, profile="opengate"):
     """Step 1 of 2 for opt-in Flash persistence: stage 2 KiB postboot2 image & arm hook."""
     if action not in ("install", "uninstall"):
         raise ValueError("action must be install or uninstall")
-    want_cinema = bool(action == "install" and cinema)
+    if profile not in ("opengate", "luminol"):
+        raise ValueError("profile must be opengate or luminol")
+    want_luminol = profile == "luminol"
+    want_cinema = bool(action == "install" and not want_luminol and cinema)
 
-    verify_unlock_signatures(svc)
+    if want_luminol:
+        verify_luminol_flash_anchors(svc)
+    else:
+        verify_unlock_signatures(svc)
     pb2_buf = read_bytes(svc, PB2_RAM_BASE, PB2_SIZE)
     pb2_state, pb2_sha256 = classify_pb2_bytes(pb2_buf)
     if pb2_state == "unknown":
@@ -809,7 +924,12 @@ def stage_flash_unlock(svc, action, cinema=False):
         if prev_ran == 1:
             raise RuntimeError("检测到尚未校验的已触发 Flash 提交，请先执行校验后再重新暂存")
 
-    img = build_postboot2_image(want_cinema) if action == "install" else make_stock_pb2()
+    if action == "uninstall":
+        img = make_stock_pb2()
+    elif want_luminol:
+        img = build_luminol_pb2_image()
+    else:
+        img = build_postboot2_image(want_cinema)
     stub_bytes = struct.pack("<%dH" % len(FLASH_STUB), *FLASH_STUB)
 
     total = len(img) // 2 + 10 + len(FLASH_STUB) + 2
@@ -862,19 +982,26 @@ def stage_flash_unlock(svc, action, cinema=False):
         "ok": True,
         "staged": True,
         "action": action,
+        "profile": profile,
         "cinemaMode": want_cinema,
         "pb2StateBefore": pb2_state,
         "logs": logs,
     }
 
 
-def verify_flash_unlock(svc, action, cinema=False):
+def verify_flash_unlock(svc, action, cinema=False, profile="opengate"):
     """Step 2 of 2 for opt-in Flash persistence: verify 2048-byte flash readback & disarm hook."""
     if action not in ("install", "uninstall"):
         raise ValueError("action must be install or uninstall")
-    want_cinema = bool(action == "install" and cinema)
+    if profile not in ("opengate", "luminol"):
+        raise ValueError("profile must be opengate or luminol")
+    want_luminol = profile == "luminol"
+    want_cinema = bool(action == "install" and not want_luminol and cinema)
 
-    verify_unlock_signatures(svc)
+    if want_luminol:
+        verify_luminol_flash_anchors(svc)
+    else:
+        verify_unlock_signatures(svc)
 
     status_raw = read_bytes(svc, FLASH_STATUS_ADDR, 20)
     ran, wrc, rrc, hdr0, dst = struct.unpack_from("<5I", status_raw, 0)
@@ -894,7 +1021,12 @@ def verify_flash_unlock(svc, action, cinema=False):
     if hook_state in ("staged", "partial_hook"):
         disarm_flash_hook_only(svc)
 
-    expected = build_postboot2_image(want_cinema) if action == "install" else make_stock_pb2()
+    if action == "uninstall":
+        expected = make_stock_pb2()
+    elif want_luminol:
+        expected = build_luminol_pb2_image()
+    else:
+        expected = build_postboot2_image(want_cinema)
     print("PROGRESS 1 3", flush=True)
     # If read_bytes fails here (transient USB glitch), FLASH_STATUS_ADDR & FLASH_RB_RAM remain
     # intact so the user can retry verify_flash_unlock without losing the commit record.
@@ -917,10 +1049,12 @@ def verify_flash_unlock(svc, action, cinema=False):
     if mism != 0:
         raise RuntimeError("Flash 回读校验不一致（%d/2048 字节不匹配），临时 Hook 已还原" % mism)
 
+    tag = "luminol" if want_luminol else ("cinema" if want_cinema else "standard")
     return {
         "ok": True,
         "verified": True,
         "action": action,
+        "profile": profile,
         "cinemaMode": want_cinema,
         "verifiedBytes": 2048,
         "ran": ran,
@@ -929,15 +1063,18 @@ def verify_flash_unlock(svc, action, cinema=False):
         "hdr0": "0x%08X" % hdr0,
         "dst": "0x%08X" % dst,
         "logs": [
-            "VERIFIED 2048/2048 字节 Flash 回读完全一致 (%s%s)，临时 Hook 已安全卸载"
-            % (action, "+cinema" if want_cinema else ""),
+            "VERIFIED 2048/2048 字节 Flash 回读完全一致 (%s/%s)，临时 Hook 已安全卸载"
+            % (action, tag),
         ],
     }
 
 
 def cancel_flash_unlock(svc):
     """Cancel a staged Flash commit and disarm the hook without touching Flash."""
-    verify_unlock_signatures(svc)
+    try:
+        verify_unlock_signatures(svc)
+    except UnsupportedFirmware:
+        verify_luminol_flash_anchors(svc)
     hook_state, orig_region = _inspect_hook_region(svc)
     if hook_state == "unknown":
         raise UnsupportedFirmware(
@@ -1532,18 +1669,18 @@ def cmd_set_unlock(enable, cinema=False):
         svc.close()
 
 
-def cmd_flash_stage(action, cinema=False):
+def cmd_flash_stage(action, cinema=False, profile="opengate"):
     svc = protocol().Service(settle=0.002)
     try:
-        print(json.dumps(stage_flash_unlock(svc, action, cinema=cinema)))
+        print(json.dumps(stage_flash_unlock(svc, action, cinema=cinema, profile=profile)))
     finally:
         svc.close()
 
 
-def cmd_flash_verify(action, cinema=False):
+def cmd_flash_verify(action, cinema=False, profile="opengate"):
     svc = protocol().Service(settle=0.002)
     try:
-        print(json.dumps(verify_flash_unlock(svc, action, cinema=cinema)))
+        print(json.dumps(verify_flash_unlock(svc, action, cinema=cinema, profile=profile)))
     finally:
         svc.close()
 
@@ -1738,17 +1875,23 @@ def main():
             raise ValueError("set-unlock cinema flag must be 0 or 1")
         cmd_set_unlock(a.args[0] == "1", cinema=cinema)
     elif a.cmd == "flash-stage":
-        if len(a.args) not in (1, 2) or a.args[0] not in ("install", "uninstall"):
-            raise ValueError("flash-stage requires <install|uninstall> [cinema:0|1]")
-        if len(a.args) == 2 and a.args[1] not in ("0", "1"):
+        if len(a.args) not in (1, 2, 3) or a.args[0] not in ("install", "uninstall"):
+            raise ValueError("flash-stage requires <install|uninstall> [cinema:0|1] [opengate|luminol]")
+        if len(a.args) >= 2 and a.args[1] not in ("0", "1"):
             raise ValueError("flash-stage cinema flag must be 0 or 1")
-        cmd_flash_stage(a.args[0], cinema=(len(a.args) == 2 and a.args[1] == "1"))
+        profile = a.args[2] if len(a.args) == 3 else "opengate"
+        if profile not in ("opengate", "luminol"):
+            raise ValueError("flash-stage profile must be opengate or luminol")
+        cmd_flash_stage(a.args[0], cinema=(len(a.args) >= 2 and a.args[1] == "1"), profile=profile)
     elif a.cmd == "flash-verify":
-        if len(a.args) not in (1, 2) or a.args[0] not in ("install", "uninstall"):
-            raise ValueError("flash-verify requires <install|uninstall> [cinema:0|1]")
-        if len(a.args) == 2 and a.args[1] not in ("0", "1"):
+        if len(a.args) not in (1, 2, 3) or a.args[0] not in ("install", "uninstall"):
+            raise ValueError("flash-verify requires <install|uninstall> [cinema:0|1] [opengate|luminol]")
+        if len(a.args) >= 2 and a.args[1] not in ("0", "1"):
             raise ValueError("flash-verify cinema flag must be 0 or 1")
-        cmd_flash_verify(a.args[0], cinema=(len(a.args) == 2 and a.args[1] == "1"))
+        profile = a.args[2] if len(a.args) == 3 else "opengate"
+        if profile not in ("opengate", "luminol"):
+            raise ValueError("flash-verify profile must be opengate or luminol")
+        cmd_flash_verify(a.args[0], cinema=(len(a.args) >= 2 and a.args[1] == "1"), profile=profile)
     elif a.cmd == "flash-cancel":
         if a.args:
             raise ValueError("flash-cancel takes no arguments")

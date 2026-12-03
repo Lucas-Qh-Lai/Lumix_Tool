@@ -250,6 +250,61 @@ public final class LumixProtocol {
             "////////////////////////////////////////////////////////////////////////////" +
             "////////////////////////////AQAAAAAAAAAAAAAAAAAAAP////////////////////8=";
 
+    // Luminol postboot2 bootstrapper (2 KiB LOAD container @ 0x076E7000 -> hooks 0x06643680 once,
+    // installs 984 B Stage-1 loader @ 0x070FA000 + 2 key hooks 0x064759C6/0x06642F5C + zeroes
+    // BOOT_ENV/APP_STATE while preserving warm-reboot S5BootGuard, then restores 0x06643680 to stock).
+    private static final String LUMINOL_PB2_B64 =
+            "TE9BRABwPAsAcDwLgDZkBog2ZAYgcG4HKHBuB//////f+ADwKXBuBy3p/1A5SDpJOkoBYEJgOkwg" +
+            "iDpJiEJR0WCIOUmIQk3ROE0oiDhJiEJI0WiIN0mIQkTRN0g3SThKA2gLYAQwBDEEOvnRACM1STVK" +
+            "C2AEMQQ6+9E0STRKC2AEMQQ6+9EIaDJOsEID0AtgS2CLYMtgEDEvSgtgBDEEOvvRLkguSSCAYYAu" +
+            "SC5JKIBpgC5MLkgBIS5KIGBhYKFg4mAtS5hHLUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APABoA8H" +
+            "IUwiSAEhJUogYGFgomAhS5hHIUuYRwAgB+4RD7/zT4+/82+Pvej/UN/4APCBNmQGgDZkhn+1BABq" +
+            "0CBoxllHhs3xAABb/gAAXC9khnzwAADh/gAAAHJuhwCgD4fYAwAAAMAPhwBAAAAAACCHACAAAFM1" +
+            "QkfwLwAAhPAAABvTAAC38gAAItoAAOB3bodMVU0xAKAPB3f/QAYnAEEG0boAAP//////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
+            "//////////////////////////////////////////////////////////////////////////8Q" +
+            "tQRGILFDaAErAdEA8Gz4IEa96BBASfUzmyDwHwMfMQFEIfAfAb/zT4+LQgLTv/NPj3BHB+46PyAz" +
+            "9ucg8B8DHzEBRCHwHwG/80+Pi0IC07/zT49wRwfuPj8gM/bnCLX/99v/ACMH7hE/B+4VPwfu1T+/" +
+            "80+Pv/Nvjwi9MLVP8P8zAUQITYhCAdHYQzC9EPgBK1NACCJD8wAEAToE6gUEhOpTA/fR7ucgg7jt" +
+            "f7UGRgxIDUYAJP/3wf8AlAKrAZMBRitGIkYwRs3pAkQ49xjXMLkESClG//ex/wOYBLBwvSBG++cA" +
+            "xA8HoEuhSBpoLenwT5GwgkIe0J5MGkYAIQL4ARuiQvvRAyKagJtK2YA0IZlg2mGZShpimUpaYplK" +
+            "mmKZStpiT/QAYhpjv/Nfjxhgjkj/93L/jUgDe8O5Q3uzuZJKASNS6AAfQugANAAs+dG/81uPWbkC" +
+            "exq5QnsC8P8GQrGCSwAiv/Nbj8P4ACERsL3o8I+GSt/4HJIRaElFDdFSaAEqCtlDcwUjg3M0If/3" +
+            "RP+/81uPwPgAYejnc0oBJAAnE2kBMxNhe0sBkwGdDfESAwWXB6pV+AQLBanN6QZ3rfgScAGVLPfu" +
+            "1QAoQPC6gAeaASMFmAap4fZ83wVGAChA8LCABpggIf/3YP8DRgaYICsE0AAh3/az3wIkouBiSwiq" +
+            "ZkkT+AFLi0IC+AFL+dFjSwiamkLt0QmbAyvq0Qqbs/Hib+bRDJxjHrP1gC/h0t34NKDE9YAjmkXb" +
+            "2N34LIC48eJv1tME8eJjmEUCk9HSGPABD87QT/AACyJGBpiy9QBvA5IRRii/T/QAYf/3Hv+YsQOa" +
+            "ACEB8eFsDPX4LJz4AOQB6wsMATGIQgzx4myM+ADg8NESGoNE4NEGmAAh3/Zf31xFTdEhRk/w4mD/" +
+            "9+b+DpsCRphCVtEAI6pFPdE0TU/w4mAE6woB3/igoP/3x/4raBAhLkhLRR+/xfgAkAAja2CrYGto" +
+            "ATNrYKtoATOrYOpg//eS/or4D2AAI8r4FEBQRsr4GCCK+A4wwEcCRgAof/Rzr2hgECEdSP/3fv6/" +
+            "81+PASM0IYr4DDBQRv/3df6/81uPyvgAIRnnAplLVQE1u+cEJHMcASbbsgIrf/QurwZINCGEc//3" +
+            "YP4AI7/zW4/A+AAxA+cDJOznAL8AwA8HU0RLMzTADwcboA8HPaAPB1+gDwd9oA8HAMQPBwDBDwcA" +
+            "ICAHUzVCR9CjDwcgxA8HUzVESwi1//ef/r3oCEDF9bicAABBOlxTNV9ESy5CSU4AQjpcUzVfREsu" +
+            "QklOAAAAtKMPB8GjDwf/////////////////////////////////////////////////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
+            "////////////////////////////////////////////////////////////////////////////" +
+            "////////////////////////////TFVNMQAAAAAAAAAAAAAAAP////////////////////8=";
+
+    public static final long[][] LUMINOL_CORE_ANCHORS = {
+            {0x866930E6L, 0xD00AL, -1L},
+            {0x866930F0L, 0x2805L, -1L},
+            {0x86809784L, 0xE92DL, -1L},
+            {0x86809992L, 0xB570L, -1L},
+            {0x86860964L, 0x2801L, -1L},
+            {0x86860990L, 0x2008L, -1L},
+            {0x8640FF76L, 0xB5F8L, -1L},
+            {0x86410026L, 0xB508L, -1L},
+            {0x86643680L, 0xB57FL, 0xF8DFL},
+            {0x864759C6L, 0xF1CDL, 0xF084L},
+            {0x86642F5CL, 0xF07CL, 0xF2B7L},
+    };
+
     // Real-Time JPEG Direct-Output 3D LUT (RAM-only, MC801 FW 2.9 verified)
     public static final long LUT_PAYLOAD_ADDR = 0x86370000L;
     public static final long LUT_HOOK_ADDR = 0x868243C0L;
@@ -1023,6 +1078,14 @@ public final class LumixProtocol {
         return img;
     }
 
+    public static byte[] buildLuminolPostboot2Image() {
+        byte[] img = Base64.getDecoder().decode(LUMINOL_PB2_B64);
+        if (img.length != 2048) {
+            throw new IllegalStateException("unexpected luminol postboot2 image size");
+        }
+        return img;
+    }
+
     public static byte[] makeStockPb2() {
         byte[] out = new byte[2048];
         Arrays.fill(out, (byte) 0xFF);
@@ -1066,23 +1129,38 @@ public final class LumixProtocol {
         if (matchesPb2Image(buf, cinImg)) {
             return new String[]{"installed_cinema", digest};
         }
-        boolean hdrMatch = true;
-        for (int i = 0; i < 0x28; i++) {
-            if (buf[i] != stdImg[i]) {
-                hdrMatch = false;
+        byte[] lumImg = buildLuminolPostboot2Image();
+        if (matchesPb2Image(buf, lumImg)) {
+            return new String[]{"installed_luminol", digest};
+        }
+        boolean tailAllFf = true;
+        for (int i = 2048; i < PB2_SIZE; i++) {
+            if ((buf[i] & 0xFF) != 0xFF) {
+                tailAllFf = false;
                 break;
             }
         }
-        if (hdrMatch) {
-            for (int i = 2048; i < PB2_SIZE; i++) {
-                if ((buf[i] & 0xFF) != 0xFF) {
-                    hdrMatch = false;
+        if (tailAllFf) {
+            boolean stdHdrMatch = true;
+            for (int i = 0; i < 0x28; i++) {
+                if (buf[i] != stdImg[i]) {
+                    stdHdrMatch = false;
                     break;
                 }
             }
-        }
-        if (hdrMatch) {
-            return new String[]{"upgrade", digest};
+            if (stdHdrMatch) {
+                return new String[]{"upgrade", digest};
+            }
+            boolean lumHdrMatch = true;
+            for (int i = 0; i < 0x28; i++) {
+                if (buf[i] != lumImg[i]) {
+                    lumHdrMatch = false;
+                    break;
+                }
+            }
+            if (lumHdrMatch) {
+                return new String[]{"upgrade_luminol", digest};
+            }
         }
         return new String[]{"unknown", digest};
     }
@@ -1147,6 +1225,23 @@ public final class LumixProtocol {
         }
     }
 
+    public static void verifyLuminolFlashAnchors(Transport t) throws Exception {
+        int ver = readBodyVersion(t);
+        if (ver != VERIFIED_BODY_VERSION) {
+            throw new UnsupportedFirmwareException(String.format(Locale.US,
+                    "机身版本 0x%04X 不受支持，仅支持初代 DC-S5 (MC801) 固件 2.9", ver));
+        }
+        for (long[] anchor : LUMINOL_CORE_ANCHORS) {
+            long addr = anchor[0];
+            int got = t.readHalf(addr) & 0xFFFF;
+            if (got != (int) anchor[1] && (anchor[2] == -1L || got != (int) anchor[2])) {
+                throw new UnsupportedFirmwareException(String.format(Locale.US,
+                        "Luminol 固件核心锚点不匹配 (%s = 0x%04X)，仅支持初代 DC-S5 (MC801) 固件 2.9",
+                        hexAddr(addr), got));
+            }
+        }
+    }
+
     public static JSONObject inspectUnlock(Transport t) throws Exception {
         JSONObject info = new JSONObject();
         info.put("totalAnchors", SIG_CHECKS.length);
@@ -1197,6 +1292,14 @@ public final class LumixProtocol {
 
             boolean permanentInstalled = "installed_standard".equals(pb2State) || "installed_cinema".equals(pb2State);
             boolean permanentCinema = "installed_cinema".equals(pb2State);
+            boolean permanentLuminol = "installed_luminol".equals(pb2State);
+            boolean luminolSupported = false;
+            try {
+                verifyLuminolFlashAnchors(t);
+                luminolSupported = true;
+            } catch (Exception ignored) {
+                luminolSupported = false;
+            }
             boolean unlocked = ramUnlocked || permanentInstalled;
             boolean cinemaMode = ramCinema || permanentCinema;
             boolean isStock = (stockWords == UNLOCK_PATCHES.length) && (cinemaWords == 0) && "stock".equals(pb2State);
@@ -1219,6 +1322,8 @@ public final class LumixProtocol {
             info.put("pb2Supported", pb2Supported);
             info.put("permanentInstalled", permanentInstalled);
             info.put("permanentCinema", permanentCinema);
+            info.put("permanentLuminol", permanentLuminol);
+            info.put("luminolSupported", luminolSupported);
             info.put("flashStaged", flashStaged);
             if (pb2Error != null) {
                 info.put("pb2Error", pb2Error);
@@ -1227,6 +1332,25 @@ public final class LumixProtocol {
             info.put("supported", false);
             info.put("unlocked", false);
             info.put("error", err.getMessage());
+            // Even if Open Gate video tables were modified (e.g. Luminol v_patch active on SD),
+            // still report Luminol postboot2 support/state when core anchors match V2.90.
+            try {
+                verifyLuminolFlashAnchors(t);
+                byte[] pb2Buf = readBytes(t, PB2_RAM_BASE, PB2_SIZE);
+                String[] pb2 = classifyPb2Bytes(pb2Buf);
+                int hook0 = t.readHalf(FLASH_HOOK_ADDR) & 0xFFFF;
+                int hook1 = t.readHalf(FLASH_HOOK_ADDR + 2L) & 0xFFFF;
+                info.put("luminolSupported", true);
+                info.put("pb2State", pb2[0]);
+                info.put("pb2Sha256", pb2[1]);
+                info.put("pb2Supported", !"unknown".equals(pb2[0]));
+                info.put("permanentLuminol", "installed_luminol".equals(pb2[0]));
+                info.put("flashStaged", hook0 == FLASH_HOOK_PATCH[0] && hook1 == FLASH_HOOK_PATCH[1]);
+            } catch (Exception ignored) {
+                if (!info.has("luminolSupported")) {
+                    info.put("luminolSupported", false);
+                }
+            }
         }
         return info;
     }
@@ -1448,11 +1572,25 @@ public final class LumixProtocol {
 
     public static JSONObject stageFlashUnlock(Transport t, String action, boolean cinema,
                                               ProgressListener listener) throws Exception {
+        return stageFlashUnlock(t, action, cinema, "opengate", listener);
+    }
+
+    public static JSONObject stageFlashUnlock(Transport t, String action, boolean cinema,
+                                              String profile, ProgressListener listener) throws Exception {
         if (!"install".equals(action) && !"uninstall".equals(action)) {
             throw new IllegalArgumentException("action must be install or uninstall");
         }
-        boolean wantCinema = "install".equals(action) && cinema;
-        verifyUnlockSignatures(t);
+        String normProfile = (profile == null || profile.isEmpty()) ? "opengate" : profile;
+        if (!"opengate".equals(normProfile) && !"luminol".equals(normProfile)) {
+            throw new IllegalArgumentException("profile must be opengate or luminol");
+        }
+        boolean wantLuminol = "luminol".equals(normProfile);
+        boolean wantCinema = "install".equals(action) && !wantLuminol && cinema;
+        if (wantLuminol) {
+            verifyLuminolFlashAnchors(t);
+        } else {
+            verifyUnlockSignatures(t);
+        }
         byte[] pb2Buf = readBytes(t, PB2_RAM_BASE, PB2_SIZE);
         String[] pb2 = classifyPb2Bytes(pb2Buf);
         if ("unknown".equals(pb2[0])) {
@@ -1477,7 +1615,14 @@ public final class LumixProtocol {
             }
         }
 
-        byte[] img = "install".equals(action) ? buildPostboot2Image(wantCinema) : makeStockPb2();
+        byte[] img;
+        if ("uninstall".equals(action)) {
+            img = makeStockPb2();
+        } else if (wantLuminol) {
+            img = buildLuminolPostboot2Image();
+        } else {
+            img = buildPostboot2Image(wantCinema);
+        }
         byte[] stubBytes = new byte[FLASH_STUB.length * 2];
         for (int k = 0; k < FLASH_STUB.length; k++) {
             stubBytes[k * 2] = (byte) (FLASH_STUB[k] & 0xFF);
@@ -1540,6 +1685,7 @@ public final class LumixProtocol {
         out.put("ok", true);
         out.put("staged", true);
         out.put("action", action);
+        out.put("profile", normProfile);
         out.put("cinemaMode", wantCinema);
         out.put("pb2StateBefore", pb2[0]);
         out.put("logs", logs);
@@ -1548,11 +1694,25 @@ public final class LumixProtocol {
 
     public static JSONObject verifyFlashUnlock(Transport t, String action, boolean cinema,
                                                ProgressListener listener) throws Exception {
+        return verifyFlashUnlock(t, action, cinema, "opengate", listener);
+    }
+
+    public static JSONObject verifyFlashUnlock(Transport t, String action, boolean cinema,
+                                               String profile, ProgressListener listener) throws Exception {
         if (!"install".equals(action) && !"uninstall".equals(action)) {
             throw new IllegalArgumentException("action must be install or uninstall");
         }
-        boolean wantCinema = "install".equals(action) && cinema;
-        verifyUnlockSignatures(t);
+        String normProfile = (profile == null || profile.isEmpty()) ? "opengate" : profile;
+        if (!"opengate".equals(normProfile) && !"luminol".equals(normProfile)) {
+            throw new IllegalArgumentException("profile must be opengate or luminol");
+        }
+        boolean wantLuminol = "luminol".equals(normProfile);
+        boolean wantCinema = "install".equals(action) && !wantLuminol && cinema;
+        if (wantLuminol) {
+            verifyLuminolFlashAnchors(t);
+        } else {
+            verifyUnlockSignatures(t);
+        }
 
         byte[] statusRaw = readBytes(t, FLASH_STATUS_ADDR, 20);
         long ran = u32LE(statusRaw, 0);
@@ -1578,7 +1738,14 @@ public final class LumixProtocol {
             disarmFlashHookOnly(t);
         }
 
-        byte[] expected = "install".equals(action) ? buildPostboot2Image(wantCinema) : makeStockPb2();
+        byte[] expected;
+        if ("uninstall".equals(action)) {
+            expected = makeStockPb2();
+        } else if (wantLuminol) {
+            expected = buildLuminolPostboot2Image();
+        } else {
+            expected = buildPostboot2Image(wantCinema);
+        }
         if (listener != null) listener.onProgress(1, 3);
         // If readBytes fails here (transient USB glitch), FLASH_STATUS_ADDR & FLASH_RB_RAM remain
         // intact so retrying verifyFlashUnlock can still verify the original commit.
@@ -1609,12 +1776,14 @@ public final class LumixProtocol {
             throw new Exception("Flash 回读校验不一致（" + mism + "/2048 字节不匹配），临时 Hook 已还原");
         }
 
+        String tag = wantLuminol ? "luminol" : (wantCinema ? "cinema" : "standard");
         JSONArray logs = new JSONArray();
-        logs.put("VERIFIED 2048/2048 字节 Flash 回读完全一致 (" + action + (wantCinema ? "+cinema" : "") + ")，临时 Hook 已安全卸载");
+        logs.put("VERIFIED 2048/2048 字节 Flash 回读完全一致 (" + action + "/" + tag + ")，临时 Hook 已安全卸载");
         JSONObject out = new JSONObject();
         out.put("ok", true);
         out.put("verified", true);
         out.put("action", action);
+        out.put("profile", normProfile);
         out.put("cinemaMode", wantCinema);
         out.put("verifiedBytes", 2048);
         out.put("ran", ran);
@@ -1627,7 +1796,11 @@ public final class LumixProtocol {
     }
 
     public static JSONObject cancelFlashUnlock(Transport t) throws Exception {
-        verifyUnlockSignatures(t);
+        try {
+            verifyUnlockSignatures(t);
+        } catch (UnsupportedFirmwareException ignored) {
+            verifyLuminolFlashAnchors(t);
+        }
         HookRegionState hookState = inspectHookRegion(t);
         if ("unknown".equals(hookState.kind)) {
             throw new UnsupportedFirmwareException(String.format(Locale.US,

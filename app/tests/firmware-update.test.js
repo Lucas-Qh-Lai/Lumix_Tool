@@ -618,7 +618,92 @@ test('FirmwareUpdate UI renders warning, steps, offline verifier, safety gates, 
     const disconnectedHtml = render({ ...base({}), device: { connected: false } });
     assert.ok(disconnectedHtml.includes('id="fwConnectBtn"'));
     assert.ok(disconnectedHtml.includes('id="btnPickFirmware"'));
+
+    // Flash-Free Luminol postboot2 card (Desktop + Mobile)
+    const lumStockHtml = render(base(makeBypass({}), {
+      unlock: { supported: true, luminolSupported: true, pb2State: 'stock', pb2Supported: true, permanentLuminol: false, flashStaged: false },
+    }));
+    assert.ok(lumStockHtml.includes('id="fwLuminolCard"'));
+    assert.ok(lumStockHtml.includes('id="btnInstallLuminolPb2"'));
+    assert.ok(!lumStockHtml.includes('id="btnUninstallLuminolPb2"'));
+
+    const lumInstalledHtml = render(base(makeBypass({}), {
+      unlock: { supported: true, luminolSupported: true, pb2State: 'installed_luminol', pb2Supported: true, permanentLuminol: true, flashStaged: false },
+    }));
+    assert.ok(lumInstalledHtml.includes('id="btnUninstallLuminolPb2"'));
+
+    const lumStagedHtml = render(base(makeBypass({}), {
+      unlock: { supported: true, luminolSupported: true, pb2State: 'stock', pb2Supported: true, permanentLuminol: false, flashStaged: true },
+    }));
+    assert.ok(lumStagedHtml.includes('id="btnVerifyLuminolPb2"'));
+    assert.ok(lumStagedHtml.includes('id="btnCancelLuminolPb2"'));
+
+    const mobileLumHtml = renderToStaticMarkup(React.createElement(FirmwareUpdate, {
+      mobile: true,
+      deviceState: {
+        connected: true,
+        body_version: '0x0290',
+        updateBypass: makeBypass({}),
+        unlock: { supported: true, luminolSupported: true, pb2State: 'installed_luminol', pb2Supported: true, permanentLuminol: true, flashStaged: false },
+      },
+    }));
+    assert.ok(mobileLumHtml.includes('id="fwLuminolCard"'));
+    assert.ok(mobileLumHtml.includes('id="btnUninstallLuminolPb2"'));
   } finally {
     await server.close();
+  }
+});
+
+test('mock runtime supports Luminol postboot2 stage -> trigger -> verify -> uninstall lifecycle', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumix-luminol-pb2-'));
+  try {
+    const rt = new Runtime({
+      configPath: path.join(dir, 'config.json'),
+      platform: 'win32',
+      mock: true,
+      autoTriggerFlash: false,
+      onProgress: () => {},
+    });
+    const st0 = await rt.status();
+    assert.equal(st0.unlock.pb2State, 'stock');
+    assert.equal(st0.unlock.luminolSupported, true);
+    assert.equal(st0.unlock.permanentLuminol, false);
+
+    const staged = await rt.stageFlashUnlock({ action: 'install', cinema: false, profile: 'luminol' });
+    assert.equal(staged.ok, true);
+    assert.equal(staged.staged, true);
+    assert.equal(staged.profile, 'luminol');
+
+    // Mismatched profile must be refused
+    const mismatch = await rt.verifyFlashUnlock({ action: 'install', cinema: false, profile: 'opengate' });
+    assert.equal(mismatch.ok, false);
+
+    // Before camera trigger
+    const notYet = await rt.verifyFlashUnlock({ action: 'install', cinema: false, profile: 'luminol' });
+    assert.equal(notYet.ok, false);
+    assert.equal(notYet.notTriggered, true);
+
+    assert.equal(rt.simulateFlashMenuTrigger(), true);
+    const verified = await rt.verifyFlashUnlock({ action: 'install', cinema: false, profile: 'luminol' });
+    assert.equal(verified.ok, true);
+    assert.equal(verified.verified, true);
+    assert.equal(verified.profile, 'luminol');
+
+    const st1 = await rt.status();
+    assert.equal(st1.unlock.pb2State, 'installed_luminol');
+    assert.equal(st1.unlock.permanentLuminol, true);
+    assert.equal(st1.unlock.permanentInstalled, false);
+
+    // Uninstall back to stock
+    const uStage = await rt.stageFlashUnlock({ action: 'uninstall', cinema: false, profile: 'luminol' });
+    assert.equal(uStage.ok, true);
+    assert.equal(rt.simulateFlashMenuTrigger(), true);
+    const uVer = await rt.verifyFlashUnlock({ action: 'uninstall', cinema: false, profile: 'luminol' });
+    assert.equal(uVer.ok, true);
+    const st2 = await rt.status();
+    assert.equal(st2.unlock.pb2State, 'stock');
+    assert.equal(st2.unlock.permanentLuminol, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -829,6 +829,110 @@ class DumpMemTests(unittest.TestCase):
                 service.assert_not_called()
 
 
+class LuminolPostboot2Tests(unittest.TestCase):
+    setUp = SlotTests.setUp
+    cli = SlotTests.cli
+
+    def seed_luminol_camera(self, pb2_head=None, seed_opengate=True):
+        seed_verified_camera(self.svc)
+        if seed_opengate:
+            for addr, allowed in focus.SIG_CHECKS:
+                self.svc.put(addr, struct.pack('<H', allowed[0]))
+            for addr, _u, stock in focus.UNLOCK_PATCHES:
+                self.svc.put(addr, struct.pack('<H', stock))
+            for addr, _u, stock in focus.CINEMA_PATCHES:
+                self.svc.put(addr, struct.pack('<H', stock))
+        for addr, allowed in focus.LUMINOL_CORE_ANCHORS:
+            self.svc.put(addr, struct.pack('<H', allowed[0]))
+        for k, val in enumerate(focus.FLASH_HOOK_REGION_STOCK):
+            self.svc.put(focus.FLASH_HOOK_REGION_ADDR + k * 2, struct.pack('<H', val))
+        pb2 = bytearray(b'\xFF' * focus.PB2_SIZE)
+        head = pb2_head if pb2_head is not None else focus.make_stock_pb2()
+        pb2[:len(head)] = head
+        self.svc.put(focus.PB2_RAM_BASE, bytes(pb2))
+
+    def simulate_menu_trigger(self):
+        img = self.svc.get(focus.FLASH_SRC_RAM, 2048)
+        self.svc.put(focus.PB2_RAM_BASE, img)
+        self.svc.put(focus.FLASH_RB_RAM, img)
+        self.svc.put(focus.FLASH_STATUS_ADDR, struct.pack('<5I', 1, 0, 0, 0x44414F4C, 0x076E7000))
+
+    def test_luminol_image_sha256_and_classification(self):
+        import hashlib
+        img = focus.build_luminol_pb2_image()
+        self.assertEqual(len(img), 2048)
+        self.assertEqual(
+            hashlib.sha256(img).hexdigest(),
+            '1a6ff49d8040a98f71b5b5411ca20858df31e049f6eccc85d3dd252b776e50b5',
+        )
+        # Matches even when runtime telemetry bytes at 0x7E0..0x7EF are updated in RAM
+        buf = bytearray(b'\xFF' * focus.PB2_SIZE)
+        buf[:2048] = img
+        buf[0x7E0:0x7F0] = b'LUM1\x01\x00\x00\x00\x02\x00\x00\x00\x03\x00\x00\x00'
+        state, _ = focus.classify_pb2_bytes(bytes(buf))
+        self.assertEqual(state, 'installed_luminol')
+
+        # Modified payload with same 0x28 header classifies as upgrade_luminol
+        buf[0x200] ^= 0xFF
+        state_upg, _ = focus.classify_pb2_bytes(bytes(buf))
+        self.assertEqual(state_upg, 'upgrade_luminol')
+
+    def test_luminol_stage_verify_uninstall_and_cli(self):
+        self.seed_luminol_camera()
+        before = focus.inspect_unlock(self.svc)
+        self.assertTrue(before['supported'])
+        self.assertTrue(before['luminolSupported'])
+        self.assertFalse(before['permanentLuminol'])
+        self.assertEqual(before['pb2State'], 'stock')
+
+        # Install via CLI
+        lines = self.cli(['flash-stage', 'install', '0', 'luminol'])
+        staged = json.loads(lines[-1])
+        self.assertTrue(staged['ok'])
+        self.assertTrue(staged['staged'])
+        self.assertEqual(staged['profile'], 'luminol')
+        self.assertEqual(self.svc.get(focus.FLASH_SRC_RAM, 2048), focus.build_luminol_pb2_image())
+
+        # Trigger camera menu & verify via CLI
+        self.simulate_menu_trigger()
+        vlines = self.cli(['flash-verify', 'install', '0', 'luminol'])
+        verified = json.loads(vlines[-1])
+        self.assertTrue(verified['ok'])
+        self.assertTrue(verified['verified'])
+        self.assertEqual(verified['profile'], 'luminol')
+
+        # Inspect reports installed_luminol without polluting permanentInstalled (Open Gate)
+        after = focus.inspect_unlock(self.svc)
+        self.assertEqual(after['pb2State'], 'installed_luminol')
+        self.assertTrue(after['permanentLuminol'])
+        self.assertFalse(after['permanentInstalled'])
+
+        # Uninstall back to stock
+        with contextlib.redirect_stdout(io.StringIO()):
+            u_stage = focus.stage_flash_unlock(self.svc, 'uninstall', False, 'luminol')
+        self.assertTrue(u_stage['ok'])
+        self.simulate_menu_trigger()
+        with contextlib.redirect_stdout(io.StringIO()):
+            u_ver = focus.verify_flash_unlock(self.svc, 'uninstall', False, 'luminol')
+        self.assertTrue(u_ver['ok'])
+        restored = focus.inspect_unlock(self.svc)
+        self.assertEqual(restored['pb2State'], 'stock')
+        self.assertFalse(restored['permanentLuminol'])
+
+    def test_luminol_fallback_when_opengate_tables_modified(self):
+        self.seed_luminol_camera(pb2_head=focus.build_luminol_pb2_image(), seed_opengate=False)
+        info = focus.inspect_unlock(self.svc)
+        self.assertFalse(info['supported'])
+        self.assertTrue(info['luminolSupported'])
+        self.assertEqual(info['pb2State'], 'installed_luminol')
+        self.assertTrue(info['permanentLuminol'])
+        # Can still cancel or uninstall cleanly using Luminol core anchors
+        with contextlib.redirect_stdout(io.StringIO()):
+            cancel = focus.cancel_flash_unlock(self.svc)
+        self.assertTrue(cancel['ok'])
+        self.assertTrue(cancel['alreadyClean'])
+
+
 class StatusErrorTest(unittest.TestCase):
     def test_status_reports_why_the_device_could_not_be_opened(self):
         def refuse(**_kwargs):

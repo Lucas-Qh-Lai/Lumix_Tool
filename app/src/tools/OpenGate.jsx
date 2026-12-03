@@ -12,7 +12,9 @@ import './OpenGate.css';
 function pb2Label(state, t) {
   if (state === 'installed_standard') return t('og.pb2Std');
   if (state === 'installed_cinema') return t('og.pb2Cinema');
+  if (state === 'installed_luminol') return t('og.pb2Luminol');
   if (state === 'upgrade') return t('og.pb2Upgrade');
+  if (state === 'upgrade_luminol') return t('og.pb2UpgradeLuminol');
   if (state === 'unknown') return t('og.pb2Unknown');
   return t('og.pb2Stock');
 }

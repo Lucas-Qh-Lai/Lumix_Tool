@@ -443,4 +443,54 @@ public class LumixProtocolTest {
             assertTrue(expected.getMessage().contains("0x0280"));
         }
     }
+
+    @Test
+    public void luminolPostboot2InstallVerifyAndUninstallLifecycle() throws Exception {
+        byte[] lumImg = LumixProtocol.buildLuminolPostboot2Image();
+        assertEquals(2048, lumImg.length);
+        assertEquals(
+                "1a6ff49d8040a98f71b5b5411ca20858df31e049f6eccc85d3dd252b776e50b5",
+                LumixProtocol.sha256Hex(lumImg));
+
+        byte[] pb2Buf = new byte[LumixProtocol.PB2_SIZE];
+        java.util.Arrays.fill(pb2Buf, (byte) 0xFF);
+        System.arraycopy(lumImg, 0, pb2Buf, 0, lumImg.length);
+        // Runtime telemetry bytes 0x7E0..0x7EF may change without breaking installed_luminol match
+        pb2Buf[0x7E4] = 0x42;
+        assertEquals("installed_luminol", LumixProtocol.classifyPb2Bytes(pb2Buf)[0]);
+        pb2Buf[0x200] ^= (byte) 0xFF;
+        assertEquals("upgrade_luminol", LumixProtocol.classifyPb2Bytes(pb2Buf)[0]);
+
+        MockCameraTransport cam = new MockCameraTransport(false);
+        JSONObject before = LumixProtocol.inspectUnlock(cam);
+        assertTrue(before.getBoolean("luminolSupported"));
+        assertFalse(before.getBoolean("permanentLuminol"));
+        assertEquals("stock", before.getString("pb2State"));
+
+        JSONObject staged = LumixProtocol.stageFlashUnlock(cam, "install", false, "luminol", null);
+        assertTrue(staged.getBoolean("ok"));
+        assertTrue(staged.getBoolean("staged"));
+        assertEquals("luminol", staged.getString("profile"));
+
+        cam.simulateFlashMenuTrigger();
+        JSONObject verified = LumixProtocol.verifyFlashUnlock(cam, "install", false, "luminol", null);
+        assertTrue(verified.getBoolean("ok"));
+        assertTrue(verified.getBoolean("verified"));
+        assertEquals("luminol", verified.getString("profile"));
+
+        JSONObject after = LumixProtocol.inspectUnlock(cam);
+        assertEquals("installed_luminol", after.getString("pb2State"));
+        assertTrue(after.getBoolean("permanentLuminol"));
+        assertFalse(after.getBoolean("permanentInstalled"));
+
+        // Uninstall back to stock
+        JSONObject uStaged = LumixProtocol.stageFlashUnlock(cam, "uninstall", false, "luminol", null);
+        assertTrue(uStaged.getBoolean("ok"));
+        cam.simulateFlashMenuTrigger();
+        JSONObject uVerified = LumixProtocol.verifyFlashUnlock(cam, "uninstall", false, "luminol", null);
+        assertTrue(uVerified.getBoolean("ok"));
+        JSONObject restored = LumixProtocol.inspectUnlock(cam);
+        assertEquals("stock", restored.getString("pb2State"));
+        assertFalse(restored.getBoolean("permanentLuminol"));
+    }
 }

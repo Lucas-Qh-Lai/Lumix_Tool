@@ -577,10 +577,16 @@ public final class CameraActivity extends Activity {
                         result = rpcSetUnlock(args.getBoolean("unlock"), args.optBoolean("cinema", false));
                         break;
                     case "stageFlashUnlock":
-                        result = rpcStageFlashUnlock(args.getString("action"), args.optBoolean("cinema", false));
+                        result = rpcStageFlashUnlock(
+                                args.getString("action"),
+                                args.optBoolean("cinema", false),
+                                args.optString("profile", "opengate"));
                         break;
                     case "verifyFlashUnlock":
-                        result = rpcVerifyFlashUnlock(args.getString("action"), args.optBoolean("cinema", false));
+                        result = rpcVerifyFlashUnlock(
+                                args.getString("action"),
+                                args.optBoolean("cinema", false),
+                                args.optString("profile", "opengate"));
                         break;
                     case "cancelFlashUnlock":
                         result = rpcCancelFlashUnlock();
@@ -1315,13 +1321,13 @@ public final class CameraActivity extends Activity {
         }));
     }
 
-    private JSONObject rpcStageFlashUnlock(String action, boolean cinema) throws Exception {
+    private JSONObject rpcStageFlashUnlock(String action, boolean cinema, String profile) throws Exception {
         if (!"install".equals(action) && !"uninstall".equals(action)) {
             throw new IllegalArgumentException("action must be install or uninstall");
         }
         return withServiceTransport(true, transport -> {
             String key = resolveCurrentDeviceKey();
-            JSONObject res = LumixProtocol.stageFlashUnlock(transport, action, cinema, (done, total) -> {
+            JSONObject res = LumixProtocol.stageFlashUnlock(transport, action, cinema, profile, (done, total) -> {
                 try {
                     JSONObject p = new JSONObject();
                     p.put("phase", "flash-stage");
@@ -1337,7 +1343,7 @@ public final class CameraActivity extends Activity {
         });
     }
 
-    private JSONObject rpcVerifyFlashUnlock(String action, boolean cinema) throws Exception {
+    private JSONObject rpcVerifyFlashUnlock(String action, boolean cinema, String profile) throws Exception {
         if (!"install".equals(action) && !"uninstall".equals(action)) {
             throw new IllegalArgumentException("action must be install or uninstall");
         }
@@ -1350,7 +1356,7 @@ public final class CameraActivity extends Activity {
             if (mockMode) {
                 mockCamera.simulateFlashMenuTrigger();
             }
-            JSONObject res = LumixProtocol.verifyFlashUnlock(transport, action, cinema, (done, total) -> {
+            JSONObject res = LumixProtocol.verifyFlashUnlock(transport, action, cinema, profile, (done, total) -> {
                 try {
                     JSONObject p = new JSONObject();
                     p.put("phase", "flash-verify");

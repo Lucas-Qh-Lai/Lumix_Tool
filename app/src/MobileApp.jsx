@@ -584,6 +584,8 @@ function MobileAppShell() {
           busy={isBusy}
           checking={checking}
           progress={progress}
+          pendingCommit={pendingFlashCommit}
+          onPendingCommitChange={setPendingFlashCommit}
           onOpenConnect={() => openTool('camera')}
           onRefreshDevice={() => refreshDevice(false)}
           onPickFirmware={() => invokeNative('pickFirmware')}
@@ -592,6 +594,18 @@ function MobileAppShell() {
           onSetUpdateBypass={enable => runExclusive(
             enable ? t('fw.unlockingLabel') : t('fw.restoringLabel'),
             () => invokeNative('setUpdateBypass', { enable }),
+          )}
+          onStageFlash={({ action, cinema = false, profile = 'luminol' }) => runExclusive(
+            t('fw.lumStagingLabel'),
+            () => invokeNative('stageFlashUnlock', { action, cinema, profile }),
+          )}
+          onVerifyFlash={({ action, cinema = false, profile = 'luminol' }) => runExclusive(
+            t('fw.lumVerifyingLabel'),
+            () => invokeNative('verifyFlashUnlock', { action, cinema, profile }),
+          )}
+          onCancelFlash={() => runExclusive(
+            t('fw.lumCancellingLabel'),
+            () => invokeNative('cancelFlashUnlock'),
           )}
         />}
 

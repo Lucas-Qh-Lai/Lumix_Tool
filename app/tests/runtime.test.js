@@ -61,7 +61,7 @@ test('mock defaults to a connected camera and exposes every connection scenario 
     unlock: { totalAnchors: 47, totalPatches: 11, totalCinemaPatches: 12, verifiedAnchors: 47, supported: true, firmware: 'MC801 2.9',
       unlocked: false, ramUnlocked: false, fullyUnlocked: false, stock: true, unlockedWords: 0,
       cinemaMode: false, ramCinema: false, cinemaSupported: true, cinemaWords: 0,
-      pb2State: 'stock', pb2Supported: true, permanentInstalled: false, permanentCinema: false, flashStaged: false },
+      pb2State: 'stock', pb2Supported: true, permanentInstalled: false, permanentCinema: false, permanentLuminol: false, luminolSupported: true, flashStaged: false },
     lut: { supported: true, firmware: 'MC801 2.9', enabled: false, mode: 'stock', playbackFix: false, viewAssistMonitor: 1, activeLutId: 1 },
     updateBypass: { supported: true, firmware: 'MC801 2.9', switchOn: false, codeState: 'stock', verifyBypassed: false,
       menuCodeUnlocked: false, btnState: 2, menuUnlocked: false, blockingGates: ['USB/服务模式禁止更新标志 (0x88AA0DE4=1)'],

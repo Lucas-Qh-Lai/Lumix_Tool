@@ -88,6 +88,9 @@ public final class MockCameraTransport implements LumixProtocol.Transport {
         for (long[] bound : LumixProtocol.HOOK_BOUNDARY_CHECKS) {
             halfwords.put(bound[0], (int) bound[1]);
         }
+        for (long[] anchor : LumixProtocol.LUMINOL_CORE_ANCHORS) {
+            halfwords.put(anchor[0], (int) anchor[1]);
+        }
         for (int k = 0; k < LumixProtocol.FLASH_HOOK_REGION_STOCK.length; k++) {
             halfwords.put(LumixProtocol.FLASH_HOOK_REGION_ADDR + k * 2L, LumixProtocol.FLASH_HOOK_REGION_STOCK[k]);
         }

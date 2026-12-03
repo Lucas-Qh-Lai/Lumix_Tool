@@ -1,13 +1,13 @@
 import {
-  Alert, Button, Card, Checkbox, Collapse, Descriptions, Flex, Popconfirm,
+  Alert, Button, Card, Checkbox, Collapse, Descriptions, Flex, Modal, Popconfirm,
   Progress, Space, Spin, Steps, Tag, Typography,
 } from 'antd';
 import {
   CheckCircleFilled, CheckCircleOutlined, CloseCircleOutlined, CloseOutlined, DownOutlined, FileProtectOutlined,
   FolderOpenOutlined, InfoCircleOutlined, QuestionCircleOutlined, ReloadOutlined,
-  SafetyCertificateOutlined, SaveOutlined, UndoOutlined, UnlockOutlined, UpOutlined, UsbOutlined, WarningOutlined,
+  SafetyCertificateOutlined, SaveOutlined, ThunderboltOutlined, UndoOutlined, UnlockOutlined, UpOutlined, UsbOutlined, WarningOutlined,
 } from '@ant-design/icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
 import './FirmwareUpdate.css';
 
@@ -52,12 +52,17 @@ export default function FirmwareUpdate({
   checking = false,
   progress = null,
   initialVerifyResult = null,
+  pendingCommit = undefined,
+  onPendingCommitChange = null,
   onOpenConnect = null,
   onRefreshDevice = null,
   onPickFirmware = null,
   onVerifyFirmware = null,
   onCopyFirmwareToSd = null,
   onSetUpdateBypass = null,
+  onStageFlash = null,
+  onVerifyFlash = null,
+  onCancelFlash = null,
 } = {}) {
   if (!mobile) return <DesktopFirmwareUpdate device={device} navigate={navigate} />;
   return <MobileFirmwareUpdate
@@ -66,12 +71,17 @@ export default function FirmwareUpdate({
     checking={checking}
     progress={progress}
     initialVerifyResult={initialVerifyResult}
+    pendingCommit={pendingCommit}
+    onPendingCommitChange={onPendingCommitChange}
     onOpenConnect={onOpenConnect}
     onRefreshDevice={onRefreshDevice}
     onPickFirmware={onPickFirmware}
     onVerifyFirmware={onVerifyFirmware}
     onCopyFirmwareToSd={onCopyFirmwareToSd}
     onSetUpdateBypass={onSetUpdateBypass}
+    onStageFlash={onStageFlash}
+    onVerifyFlash={onVerifyFlash}
+    onCancelFlash={onCancelFlash}
   />;
 }
 
@@ -95,6 +105,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
   // --- Camera RAM firmware-update unlock state ---
   const [bypassError, setBypassError] = useState('');
   const bypass = cameraInfo?.updateBypass;
+  const unlock = cameraInfo?.unlock;
   const connected = !!cameraInfo?.connected && !cameraInfo?.error;
   const supported = !!bypass?.supported;
   const safetyGates = formatGates(bypass, t, 'safety');
@@ -104,7 +115,30 @@ function DesktopFirmwareUpdate({ device, navigate }) {
   const readyToFlash = !!bypass?.readyToFlash && !hasSafetyBlocking;
   const canRestore = !!bypass?.canRestore;
   const working = busy?.tool === 'firmware-update';
-  const actionDisabled = !!locked || working;
+  const lumWorking = busy?.tool === 'luminol-flash';
+  const actionDisabled = !!locked || working || lumWorking;
+
+  // --- Flash-Free Luminol postboot2 bootstrapper state ---
+  const [lumModal, setLumModal] = useState(null); // null | 'install' | 'uninstall'
+  const [lumAck, setLumAck] = useState(false);
+  const [lumPendingCommit, setLumPendingCommit] = useState(null); // null | { action: 'install' | 'uninstall' }
+  const [lumFreshResult, setLumFreshResult] = useState(null); // null | { action: 'install' | 'uninstall' }
+  const [lumError, setLumError] = useState('');
+
+  const pb2State = unlock?.pb2State || 'stock';
+  const pb2Supported = unlock?.pb2Supported !== false && pb2State !== 'unknown';
+  const luminolSupported = !!(unlock?.luminolSupported ?? unlock?.supported);
+  const permanentLuminol = !!unlock?.permanentLuminol || pb2State === 'installed_luminol';
+  const hasOpenGatePerm = pb2State === 'installed_standard' || pb2State === 'installed_cinema' || pb2State === 'upgrade';
+  const lumIsStaged = !!lumPendingCommit || !!unlock?.flashStaged;
+  const lumStagedAction = lumPendingCommit?.action || (permanentLuminol ? 'uninstall' : 'install');
+
+  useEffect(() => {
+    if (connected) return;
+    setLumModal(null);
+    setLumAck(false);
+    setLumPendingCommit(null);
+  }, [connected]);
 
   async function runVerify(
     filePath,
@@ -234,8 +268,87 @@ function DesktopFirmwareUpdate({ device, navigate }) {
     }
   }
 
+  async function runLuminolStage(action) {
+    if (!api?.stageFlashUnlock || actionDisabled) return;
+    setLumModal(null);
+    setLumAck(false);
+    setLumError('');
+    setLumFreshResult(null);
+    try {
+      const result = await device.runOperation({
+        tool: 'luminol-flash',
+        label: t('fw.lumStagingLabel'),
+        execute: () => api.stageFlashUnlock({ action, cinema: false, profile: 'luminol' }),
+      });
+      if (result?.ok && result?.staged) {
+        setLumPendingCommit({ action });
+      } else {
+        setLumError(result?.error || t('fw.opFailed'));
+      }
+    } catch (err) {
+      setLumError(err.message || String(err));
+    }
+  }
+
+  async function runLuminolVerify() {
+    if (!api?.verifyFlashUnlock || actionDisabled) return;
+    const action = lumStagedAction;
+    setLumError('');
+    try {
+      const result = await device.runOperation({
+        tool: 'luminol-flash',
+        label: t('fw.lumVerifyingLabel'),
+        execute: () => api.verifyFlashUnlock({ action, cinema: false, profile: 'luminol' }),
+      });
+      if (result?.ok && result?.verified) {
+        setLumPendingCommit(null);
+        setLumFreshResult({ action });
+      } else {
+        setLumError(result?.error || t('fw.opFailed'));
+      }
+    } catch (err) {
+      setLumError(err.message || String(err));
+    }
+  }
+
+  async function runLuminolCancel() {
+    if (!api?.cancelFlashUnlock || actionDisabled) return;
+    setLumError('');
+    try {
+      const result = await device.runOperation({
+        tool: 'luminol-flash',
+        label: t('fw.lumCancellingLabel'),
+        execute: () => api.cancelFlashUnlock(),
+      });
+      if (result?.ok) {
+        setLumPendingCommit(null);
+      } else {
+        setLumError(result?.error || t('fw.opFailed'));
+      }
+    } catch (err) {
+      setLumError(err.message || String(err));
+    }
+  }
+
   const totalSteps = progress?.total || (progress?.phase === 'update-restore' ? 3 : 6);
   const percent = working ? Math.round(((progress?.done || 0) / totalSteps) * 100) : 0;
+  const lumPercent = lumWorking && progress?.total > 0
+    ? Math.min(100, Math.round(((progress?.done || 0) / progress.total) * 100))
+    : 0;
+
+  const lumStatusTag = !connected
+    ? <Tag>{t('status.disconnected')}</Tag>
+    : !luminolSupported
+      ? <Tag color="error">{t('fw.unsupported')}</Tag>
+      : lumIsStaged
+        ? <Tag color="processing">{t('fw.lumStateStaged')}</Tag>
+        : permanentLuminol
+          ? <Tag color="success">{t('fw.lumStateInstalled')}</Tag>
+          : !pb2Supported
+            ? <Tag color="error">{t('fw.lumStateUnknown')}</Tag>
+            : hasOpenGatePerm
+              ? <Tag color="warning">{t('fw.lumStateOtherPb2')}</Tag>
+              : <Tag>{t('fw.lumStateStock')}</Tag>;
 
   const bypassStatusTag = !connected
     ? <Tag>{t('status.disconnected')}</Tag>
@@ -637,6 +750,149 @@ function DesktopFirmwareUpdate({ device, navigate }) {
       {bypassError && <Alert type="error" showIcon title={t('fw.opFailed')} description={bypassError} style={{ marginTop: 16 }} />}
       {working && <Paragraph type="secondary" style={{ margin: '12px 0 0' }}>{t('fw.keepUsb')}</Paragraph>}
     </Card>
+
+    {/* Section 3: Flash-Free Luminol Bootstrapper via postboot2 (2 KiB Flash) */}
+    <Card
+      id="fwLuminolCard"
+      title={<Space><ThunderboltOutlined /><span>{t('fw.lumTitle')}</span></Space>}
+      extra={<span id="fwLuminolState">{lumStatusTag}</span>}
+    >
+      <Paragraph type="secondary" style={{ marginTop: 0 }}>{t('fw.lumDesc')}</Paragraph>
+
+      {!connected && <Alert
+        type="info"
+        showIcon
+        title={t('fw.notConnectedTitle')}
+        description={cameraInfo?.pythonMissing || (env && !env.python)
+          ? t('fw.needPythonDesc')
+          : t('fw.notConnectedDesc')}
+        action={<Button onClick={() => navigate?.('connection')}>{t('og.goConnect')}</Button>}
+      />}
+
+      {connected && !luminolSupported && <Alert
+        type="error"
+        showIcon
+        title={t('fw.unsupportedTitle')}
+        description={unlock?.error || t('fw.unsupportedDesc')}
+      />}
+
+      {connected && luminolSupported && <>
+        {!pb2Supported && <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 14 }}
+          title={t('fw.lumStateUnknown')}
+          description={unlock?.pb2Error || t('og.pb2Unknown')}
+        />}
+
+        {pb2Supported && hasOpenGatePerm && !lumIsStaged && <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 14 }}
+          title={t('fw.lumReplaceWarn')}
+        />}
+
+        {pb2Supported && permanentLuminol && !lumIsStaged && <Alert
+          type="success"
+          showIcon
+          style={{ marginBottom: 14 }}
+          title={t('fw.lumInstalledBannerTitle')}
+          description={t('fw.lumInstalledBannerDesc')}
+        />}
+
+        {lumFreshResult && !lumIsStaged && <Alert
+          id="fwLuminolDoneAlert"
+          type="success"
+          showIcon
+          style={{ marginBottom: 14 }}
+          title={lumFreshResult.action === 'install' ? t('fw.lumDoneInstallTitle') : t('fw.lumDoneUninstallTitle')}
+          description={lumFreshResult.action === 'install' ? t('fw.lumDoneInstallDesc') : t('fw.lumDoneUninstallDesc')}
+        />}
+
+        {lumIsStaged && <Alert
+          id="fwLuminolStagedAlert"
+          type="warning"
+          showIcon
+          style={{ marginBottom: 14 }}
+          title={t('fw.lumCommitTitle')}
+          description={<>
+            <div><strong>{t('og.flashCommitPath')}</strong></div>
+            <div style={{ marginTop: 4 }}>{t('fw.lumCommitDesc')}</div>
+          </>}
+        />}
+
+        {lumWorking && <Progress percent={lumPercent} status="active" style={{ marginBottom: 14 }} />}
+
+        <Flex align="center" justify="space-between" wrap gap={12}>
+          <Space wrap>
+            {lumIsStaged ? <>
+              <Button
+                id="btnVerifyLuminolPb2"
+                type="primary"
+                icon={<CheckCircleOutlined />}
+                loading={lumWorking}
+                disabled={actionDisabled}
+                onClick={runLuminolVerify}
+              >
+                {t('og.flashVerifyBtn')}
+              </Button>
+              <Button
+                id="btnCancelLuminolPb2"
+                icon={<UndoOutlined />}
+                disabled={actionDisabled}
+                onClick={runLuminolCancel}
+              >
+                {t('og.flashCancelBtn')}
+              </Button>
+            </> : <>
+              {(!permanentLuminol || pb2State === 'upgrade_luminol') && <Button
+                id="btnInstallLuminolPb2"
+                type="primary"
+                icon={<ThunderboltOutlined />}
+                loading={lumWorking}
+                disabled={actionDisabled || !pb2Supported}
+                onClick={() => { setLumAck(false); setLumModal('install'); }}
+              >
+                {pb2State === 'upgrade_luminol' ? t('fw.lumReinstallBtn') : t('fw.lumInstallBtn')}
+              </Button>}
+              {(permanentLuminol || pb2State === 'upgrade_luminol') && <Button
+                id="btnUninstallLuminolPb2"
+                danger
+                icon={<UndoOutlined />}
+                loading={lumWorking}
+                disabled={actionDisabled || !pb2Supported}
+                onClick={() => { setLumAck(false); setLumModal('uninstall'); }}
+              >
+                {t('fw.lumUninstallBtn')}
+              </Button>}
+            </>}
+          </Space>
+          <Text type="secondary" style={{ fontSize: 12 }}>{t('fw.lumSlotNote')}</Text>
+        </Flex>
+      </>}
+
+      {lumError && <Alert type="error" showIcon title={t('fw.opFailed')} description={lumError} style={{ marginTop: 14 }} />}
+      {lumWorking && <Paragraph type="secondary" style={{ margin: '12px 0 0' }}>{t('fw.keepUsb')}</Paragraph>}
+
+      <Modal
+        open={!!lumModal}
+        title={lumModal === 'uninstall' ? t('fw.lumModalUninstallTitle') : t('fw.lumModalInstallTitle')}
+        okText={lumModal === 'uninstall' ? t('og.flashModalConfirmUninstall') : t('og.flashModalConfirmInstall')}
+        cancelText={t('og.flashModalCancel')}
+        okButtonProps={{ danger: lumModal === 'uninstall', disabled: !lumAck || actionDisabled }}
+        onCancel={() => { setLumModal(null); setLumAck(false); }}
+        onOk={() => runLuminolStage(lumModal)}
+      >
+        <ul className="fw-notes" style={{ marginBottom: 14 }}>
+          <li>{t('fw.lumRisk1')}</li>
+          <li>{t('fw.lumRisk2')}</li>
+          <li>{t('fw.lumRisk3')}</li>
+        </ul>
+        <Checkbox checked={lumAck} onChange={e => setLumAck(e.target.checked)}>
+          {lumModal === 'uninstall' ? t('fw.lumAckUninstall') : t('fw.lumAckInstall')}
+        </Checkbox>
+      </Modal>
+    </Card>
   </Flex>;
 }
 
@@ -646,15 +902,20 @@ function MobileFirmwareUpdate({
   checking,
   progress,
   initialVerifyResult = null,
+  pendingCommit: controlledPendingCommit = undefined,
+  onPendingCommitChange = null,
   onOpenConnect,
   onRefreshDevice,
   onPickFirmware,
   onVerifyFirmware,
   onCopyFirmwareToSd,
   onSetUpdateBypass,
+  onStageFlash,
+  onVerifyFlash,
+  onCancelFlash,
 }) {
   const { lang, t } = useI18n();
-  const [helpTopic, setHelpTopic] = useState(null); // null | 'warn' | 'checker' | 'bypass'
+  const [helpTopic, setHelpTopic] = useState(null); // null | 'warn' | 'checker' | 'bypass' | 'luminol'
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [strictMode, setStrictMode] = useState(false);
   const [requireGate, setRequireGate] = useState(false);
@@ -668,20 +929,54 @@ function MobileFirmwareUpdate({
   const [copySdError, setCopySdError] = useState('');
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [bypassError, setBypassError] = useState('');
+  const [lumConfirmAction, setLumConfirmAction] = useState(null); // null | 'install' | 'uninstall'
+  const [lumAck, setLumAck] = useState(false);
+  const [localPendingCommit, setLocalPendingCommit] = useState(null);
+  const [lumFreshResult, setLumFreshResult] = useState(null);
+  const [lumError, setLumError] = useState('');
+
+  const isControlledCommit = typeof onPendingCommitChange === 'function';
+  const pendingCommit = isControlledCommit ? (controlledPendingCommit || null) : localPendingCommit;
+  const setPendingCommit = next => {
+    if (isControlledCommit) onPendingCommitChange(next);
+    else setLocalPendingCommit(next);
+  };
 
   const bypass = deviceState?.updateBypass;
+  const unlock = deviceState?.unlock;
   const connected = !!deviceState?.connected && !deviceState?.error;
+  const deviceSessionKey = deviceState?.deviceSessionKey || (deviceState?.mock ? 'mock' : null);
   const supported = !!bypass?.supported;
   const safetyGates = formatGates(bypass, t, 'safety');
   const hasSafetyBlocking = safetyGates.length > 0;
   const readyToFlash = !!bypass?.readyToFlash && !hasSafetyBlocking;
   const canRestore = !!bypass?.canRestore;
   const working = busy && (progress?.phase === 'update-bypass' || progress?.phase === 'update-restore');
+  const lumWorking = busy && ['flash-stage', 'flash-verify', 'flash-cancel'].includes(progress?.phase);
   const totalSteps = progress?.total || (progress?.phase === 'update-restore' ? 3 : 6);
   const percent = working ? Math.min(100, Math.round(((progress?.done || 0) / totalSteps) * 100)) : 0;
+  const lumPct = lumWorking && progress?.total > 0
+    ? Math.min(100, Math.round(((progress?.done || 0) / progress.total) * 100))
+    : 0;
   const copyPct = copyingSd && progress?.phase === 'copy-firmware' && progress.total > 0
     ? Math.min(100, Math.round((progress.done / progress.total) * 100))
     : 0;
+
+  const pb2State = unlock?.pb2State || 'stock';
+  const pb2Supported = unlock?.pb2Supported !== false && pb2State !== 'unknown';
+  const luminolSupported = !!(unlock?.luminolSupported ?? unlock?.supported);
+  const permanentLuminol = !!unlock?.permanentLuminol || pb2State === 'installed_luminol';
+  const hasOpenGatePerm = pb2State === 'installed_standard' || pb2State === 'installed_cinema' || pb2State === 'upgrade';
+  const lumIsStaged = (!!pendingCommit && (!pendingCommit.profile || pendingCommit.profile === 'luminol'))
+    || !!unlock?.flashStaged;
+  const lumStagedAction = pendingCommit?.action || (permanentLuminol ? 'uninstall' : 'install');
+
+  useEffect(() => {
+    if (connected) return;
+    setLumConfirmAction(null);
+    setLumAck(false);
+    if (!isControlledCommit) setLocalPendingCommit(null);
+  }, [connected, isControlledCommit]);
 
   async function runVerify(
     fileMeta,
@@ -797,6 +1092,81 @@ function MobileFirmwareUpdate({
       setBypassError(err.message || String(err));
     }
   }
+
+  async function runLuminolStage(action) {
+    if (!onStageFlash || busy) return;
+    setLumConfirmAction(null);
+    setLumAck(false);
+    setLumError('');
+    setLumFreshResult(null);
+    try {
+      const res = await onStageFlash({ action, cinema: false, profile: 'luminol' });
+      if (res?.ok && res?.staged) {
+        setPendingCommit({ action, cinema: false, profile: 'luminol', sessionKey: deviceSessionKey });
+      } else {
+        setLumError(res?.error || t('fw.opFailed'));
+      }
+    } catch (err) {
+      setLumError(err.message || String(err));
+    }
+  }
+
+  async function runLuminolVerify() {
+    if (!onVerifyFlash || busy) return;
+    const action = lumStagedAction;
+    setLumError('');
+    try {
+      const res = await onVerifyFlash({ action, cinema: false, profile: 'luminol' });
+      if (res?.ok && res?.verified) {
+        setPendingCommit(null);
+        setLumFreshResult({ action });
+      } else {
+        setLumError(res?.error || t('fw.opFailed'));
+      }
+    } catch (err) {
+      setLumError(err.message || String(err));
+    }
+  }
+
+  async function runLuminolCancel() {
+    if (!onCancelFlash || busy) return;
+    setLumError('');
+    try {
+      const res = await onCancelFlash();
+      if (res?.ok) {
+        setPendingCommit(null);
+      } else {
+        setLumError(res?.error || t('fw.opFailed'));
+      }
+    } catch (err) {
+      setLumError(err.message || String(err));
+    }
+  }
+
+  const lumBadgeClass = !connected
+    ? 'm-pill'
+    : !luminolSupported || !pb2Supported
+      ? 'm-pill is-err'
+      : lumIsStaged
+        ? 'm-pill is-info'
+        : permanentLuminol
+          ? 'm-pill is-ok'
+          : hasOpenGatePerm
+            ? 'm-pill is-warn'
+            : 'm-pill';
+  const lumBadgeText = !connected
+    ? t('status.disconnected')
+    : !luminolSupported
+      ? t('fw.unsupported')
+      : lumIsStaged
+        ? t('fw.lumStateStaged')
+        : permanentLuminol
+          ? t('fw.lumStateInstalled')
+          : !pb2Supported
+            ? t('fw.lumStateUnknown')
+            : hasOpenGatePerm
+              ? t('fw.lumStateOtherPb2')
+              : t('fw.lumStateStock');
 
   const verifyDesc = verifyResult?.summary;
   const switches = verifyDesc?.switches;
@@ -1096,6 +1466,157 @@ function MobileFirmwareUpdate({
       </div>}
     </div>
 
+    {/* Step 3: Flash-Free Luminol Bootstrapper (2 KiB postboot2) */}
+    <div id="fwLuminolCard" className="white-card">
+      <div className="card-head">
+        <div className="card-head__left">
+          <strong>{t('fw.lumTitleShort')}</strong>
+          <button
+            type="button"
+            className="m-help-btn"
+            aria-label={t('fw.lumTitle')}
+            onClick={() => setHelpTopic('luminol')}
+          >
+            <QuestionCircleOutlined />
+          </button>
+        </div>
+        <span id="fwLuminolState" className={lumBadgeClass}>{lumBadgeText}</span>
+      </div>
+
+      <p className="m-subcopy">{t('fw.lumDesc')}</p>
+
+      {!connected && <button
+        type="button"
+        className="ghost-btn"
+        style={{ marginTop: 12 }}
+        disabled={busy}
+        onClick={() => onOpenConnect?.()}
+      >
+        <UsbOutlined />{t('og.connectFirst')}
+      </button>}
+
+      {connected && !luminolSupported && <div className="notice-bar is-error" role="alert" style={{ marginTop: 12 }}>
+        <WarningOutlined />
+        <span>{t('og.only29')}</span>
+      </div>}
+
+      {connected && luminolSupported && <>
+        {!pb2Supported && <div className="notice-bar is-error" role="alert" style={{ marginTop: 12 }}>
+          <WarningOutlined />
+          <span>{unlock?.pb2Error || t('og.pb2Unknown')}</span>
+        </div>}
+
+        {pb2Supported && hasOpenGatePerm && !lumIsStaged && <div className="notice-bar is-warn" role="status" style={{ marginTop: 12 }}>
+          <WarningOutlined />
+          <span>{t('fw.lumReplaceWarn')}</span>
+        </div>}
+
+        {pb2Supported && permanentLuminol && !lumIsStaged && <div className="notice-bar is-ok" role="status" style={{ marginTop: 12 }}>
+          <CheckCircleFilled />
+          <div className="notice-copy">
+            <strong>{t('fw.lumInstalledBannerTitle')}</strong>
+            <span>{t('fw.lumInstalledBannerDesc')}</span>
+          </div>
+        </div>}
+
+        {lumFreshResult && !lumIsStaged && <div id="fwLuminolDoneAlert" className="notice-bar is-ok" role="status" style={{ marginTop: 12 }}>
+          <CheckCircleFilled />
+          <div className="notice-copy">
+            <strong>{lumFreshResult.action === 'install' ? t('fw.lumDoneInstallTitle') : t('fw.lumDoneUninstallTitle')}</strong>
+            <span>{lumFreshResult.action === 'install' ? t('fw.lumDoneInstallDesc') : t('fw.lumDoneUninstallDesc')}</span>
+          </div>
+        </div>}
+
+        {lumIsStaged && <div id="fwLuminolStagedAlert" className="notice-bar is-warn" role="status" style={{ marginTop: 12 }}>
+          <WarningOutlined />
+          <div className="notice-copy">
+            <strong>{t('fw.lumCommitTitle')}</strong>
+            <span>{t('og.flashCommitPath')} · {t('fw.lumCommitDesc')}</span>
+          </div>
+        </div>}
+
+        {lumWorking && <div className="progress-card" role="status" style={{ marginTop: 12 }}>
+          <div className="progress-card__head">
+            <span>{progress?.phase === 'flash-verify' ? t('fw.lumVerifyingLabel') : t('fw.lumStagingLabel')}</span>
+            <span>{lumPct}%</span>
+          </div>
+          <div className="progress-track"><div style={{ width: `${lumPct}%` }} /></div>
+        </div>}
+
+        <div className="stack" style={{ marginTop: 12, gap: 10 }}>
+          {lumIsStaged ? <>
+            <button
+              id="btnVerifyLuminolPb2"
+              type="button"
+              className="primary-btn"
+              disabled={busy}
+              onClick={runLuminolVerify}
+            >
+              <CheckCircleOutlined />{t('og.flashVerifyBtn')}
+            </button>
+            <button
+              id="btnCancelLuminolPb2"
+              type="button"
+              className="ghost-btn"
+              disabled={busy}
+              onClick={runLuminolCancel}
+            >
+              <UndoOutlined />{t('og.flashCancelBtn')}
+            </button>
+          </> : lumConfirmAction ? <div className="confirm-bar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+            <strong>{lumConfirmAction === 'uninstall' ? t('fw.lumModalUninstallTitle') : t('fw.lumModalInstallTitle')}</strong>
+            <label className="m-check-row" style={{ margin: 0 }}>
+              <input type="checkbox" checked={lumAck} onChange={e => setLumAck(e.target.checked)} />
+              <span>{lumConfirmAction === 'uninstall' ? t('fw.lumAckUninstall') : t('fw.lumAckInstall')}</span>
+            </label>
+            <div className="btn-row">
+              <button
+                id="btnConfirmLuminolPb2"
+                type="button"
+                className="primary-btn is-compact"
+                disabled={busy || !lumAck}
+                onClick={() => runLuminolStage(lumConfirmAction)}
+              >
+                {lumConfirmAction === 'uninstall' ? t('og.flashModalConfirmUninstall') : t('og.flashModalConfirmInstall')}
+              </button>
+              <button
+                type="button"
+                className="ghost-btn is-compact"
+                disabled={busy}
+                onClick={() => { setLumConfirmAction(null); setLumAck(false); }}
+              >
+                {t('og.flashModalCancel')}
+              </button>
+            </div>
+          </div> : <>
+            {(!permanentLuminol || pb2State === 'upgrade_luminol') && <button
+              id="btnInstallLuminolPb2"
+              type="button"
+              className="primary-btn"
+              disabled={busy || !pb2Supported}
+              onClick={() => { setLumAck(false); setLumConfirmAction('install'); }}
+            >
+              <ThunderboltOutlined />{pb2State === 'upgrade_luminol' ? t('fw.lumReinstallBtn') : t('fw.lumInstallBtn')}
+            </button>}
+            {(permanentLuminol || pb2State === 'upgrade_luminol') && <button
+              id="btnUninstallLuminolPb2"
+              type="button"
+              className="ghost-btn"
+              disabled={busy || !pb2Supported}
+              onClick={() => { setLumAck(false); setLumConfirmAction('uninstall'); }}
+            >
+              <UndoOutlined />{t('fw.lumUninstallBtn')}
+            </button>}
+          </>}
+        </div>
+      </>}
+
+      {lumError && <div className="notice-bar is-error" role="alert" style={{ marginTop: 12 }}>
+        <WarningOutlined />
+        <span>{lumError}</span>
+      </div>}
+    </div>
+
     {/* Quiet collapsible advanced options & technical report (for power users) */}
     <div className="quiet-footer">
       <button
@@ -1175,7 +1696,9 @@ function MobileFirmwareUpdate({
               ? t('fw.warnTitle')
               : helpTopic === 'checker'
                 ? t('fw.checkerTitle')
-                : t('fw.stepsTitle')}
+                : helpTopic === 'luminol'
+                  ? t('fw.lumTitle')
+                  : t('fw.stepsTitle')}
           </strong>
           <button type="button" className="m-help-close" aria-label={t('lut.done')} onClick={() => setHelpTopic(null)}>
             <CloseOutlined />
@@ -1193,6 +1716,13 @@ function MobileFirmwareUpdate({
           <p>{t('fw.checkerNote')}</p>
           <p>{t('fw.dropSub')}</p>
         </div>}
+
+        {helpTopic === 'luminol' && <ul className="m-bullet-list">
+          <li>{t('fw.lumRisk1')}</li>
+          <li>{t('fw.lumRisk2')}</li>
+          <li>{t('fw.lumRisk3')}</li>
+          <li>{t('fw.lumSlotNote')}</li>
+        </ul>}
 
         {helpTopic === 'bypass' && <ol className="m-steps-list">
           <li><p>{t('mobile.fw.g1')}</p></li>

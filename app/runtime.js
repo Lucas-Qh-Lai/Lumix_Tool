@@ -427,11 +427,16 @@ class Runtime {
     return true;
   }
 
-  async stageFlashUnlock({ action, cinema = false } = {}) {
+  async stageFlashUnlock({ action, cinema = false, profile = 'opengate' } = {}) {
     if (action !== 'install' && action !== 'uninstall') {
       return { ok: false, error: 'Flash 持久化操作参数无效。' };
     }
-    const wantCinema = action === 'install' && cinema === true;
+    const normProfile = profile || 'opengate';
+    if (normProfile !== 'opengate' && normProfile !== 'luminol') {
+      return { ok: false, error: 'Flash 持久化配置类型无效。' };
+    }
+    const wantLuminol = normProfile === 'luminol';
+    const wantCinema = action === 'install' && !wantLuminol && cinema === true;
     if (this.mock) {
       if (this.mockState.scenario === 'unverified') {
         return { ok: false, supported: false, error: '固件特征不匹配，仅支持初代 DC-S5 (MC801) 官方固件 2.9' };
@@ -452,22 +457,30 @@ class Runtime {
           this.emitProgress({ done: step, total: 16 });
         }
         this.mockState.flashStaged = true;
-        this.mockState.stagedFlash = { action, cinema: wantCinema };
+        this.mockState.stagedFlash = { action, cinema: wantCinema, profile: normProfile };
         this.mockState.flashTriggered = false;
-        return { ok: true, staged: true, action, cinemaMode: wantCinema, pb2StateBefore: this.mockState.pb2State };
+        return { ok: true, staged: true, action, profile: normProfile, cinemaMode: wantCinema, pb2StateBefore: this.mockState.pb2State };
       } finally { this.progressPhase = null; }
     }
     if (this.platform !== 'win32') return { ok: false, error: '实机写入需要 Windows WinUSB 环境。' };
     this.progressPhase = 'flash-stage';
-    try { return await this.run(['flash-stage', action, wantCinema ? '1' : '0']); }
+    const cliArgs = wantLuminol
+      ? ['flash-stage', action, '0', 'luminol']
+      : ['flash-stage', action, wantCinema ? '1' : '0'];
+    try { return await this.run(cliArgs); }
     finally { this.progressPhase = null; }
   }
 
-  async verifyFlashUnlock({ action, cinema = false } = {}) {
+  async verifyFlashUnlock({ action, cinema = false, profile = 'opengate' } = {}) {
     if (action !== 'install' && action !== 'uninstall') {
       return { ok: false, error: 'Flash 校验参数无效。' };
     }
-    const wantCinema = action === 'install' && cinema === true;
+    const normProfile = profile || 'opengate';
+    if (normProfile !== 'opengate' && normProfile !== 'luminol') {
+      return { ok: false, error: 'Flash 校验配置类型无效。' };
+    }
+    const wantLuminol = normProfile === 'luminol';
+    const wantCinema = action === 'install' && !wantLuminol && cinema === true;
     if (this.mock) {
       if (this.mockState.scenario === 'unverified') {
         return { ok: false, supported: false, error: '固件特征不匹配，仅支持初代 DC-S5 (MC801) 官方固件 2.9' };
@@ -483,7 +496,7 @@ class Runtime {
           error: '尚未检测到已暂存的 Flash 任务，请先执行暂存后再校验。',
         };
       }
-      if (staged.action !== action || staged.cinema !== wantCinema) {
+      if (staged.action !== action || staged.cinema !== wantCinema || (staged.profile || 'opengate') !== normProfile) {
         return { ok: false, error: 'Flash 校验参数与暂存镜像不匹配。' };
       }
       if (!this.mockState.flashTriggered) {
@@ -507,12 +520,13 @@ class Runtime {
         this.mockState.stagedFlash = null;
         this.mockState.flashTriggered = false;
         this.mockState.pb2State = action === 'install'
-          ? (wantCinema ? 'installed_cinema' : 'installed_standard')
+          ? (wantLuminol ? 'installed_luminol' : (wantCinema ? 'installed_cinema' : 'installed_standard'))
           : 'stock';
         return {
           ok: true,
           verified: true,
           action,
+          profile: normProfile,
           cinemaMode: wantCinema,
           verifiedBytes: 2048,
         };
@@ -520,7 +534,10 @@ class Runtime {
     }
     if (this.platform !== 'win32') return { ok: false, error: '实机校验需要 Windows WinUSB 环境。' };
     this.progressPhase = 'flash-verify';
-    try { return await this.run(['flash-verify', action, wantCinema ? '1' : '0']); }
+    const cliArgs = wantLuminol
+      ? ['flash-verify', action, '0', 'luminol']
+      : ['flash-verify', action, wantCinema ? '1' : '0'];
+    try { return await this.run(cliArgs); }
     finally { this.progressPhase = null; }
   }
 
@@ -861,6 +878,7 @@ class Runtime {
       const pb2State = this.mockState.pb2State || 'stock';
       const permanentInstalled = scenario !== 'unverified' && (pb2State === 'installed_standard' || pb2State === 'installed_cinema');
       const permanentCinema = scenario !== 'unverified' && pb2State === 'installed_cinema';
+      const permanentLuminol = scenario !== 'unverified' && pb2State === 'installed_luminol';
       const ramUnlocked = scenario !== 'unverified' && !!unlock;
       const ramCinema = scenario !== 'unverified' && !!this.mockState.cinema;
       const unlockInfo = {
@@ -881,6 +899,8 @@ class Runtime {
         pb2Supported: scenario !== 'unverified' && pb2State !== 'unknown',
         permanentInstalled,
         permanentCinema,
+        permanentLuminol,
+        luminolSupported: scenario !== 'unverified',
         flashStaged: scenario !== 'unverified' && !!this.mockState.flashStaged,
         ...(scenario === 'unverified' ? { error: '固件特征不匹配，仅支持初代 DC-S5 (MC801) 官方固件 2.9' } : {}),
       };
