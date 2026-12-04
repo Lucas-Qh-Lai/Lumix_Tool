@@ -118,6 +118,9 @@
 
 ### 5.3 预览与截图
 
+> 本文所有截图均为**按页面内容高度生成的完整长图**（非固定视口裁切），步骤卡片与底部按钮均完整可见。
+
+
 - 新增 `?preview=home | sdext-N | restore-N` 预览参数（仅用于截图/文档，不影响正常使用）。
 - 截图使用 Edge headless + 注入的 `window.LumixAndroid` mock bridge（模拟已连接相机/激活状态），页面按手机宽度 412 px 居中渲染。
 - 截图生成脚本：`.tmp/preview-tools/shots.py`；预览静态服务：`.tmp/preview-tools/serve.mjs`。
