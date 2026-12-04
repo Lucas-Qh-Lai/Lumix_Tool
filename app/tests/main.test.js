@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
-async function launch({ dark = false, devUrl, saveResult = { canceled: true } } = {}) {
+async function launch({ dark = false, devUrl, saveResult = { canceled: true }, sd } = {}) {
   const handlers = new Map();
   const windows = [];
   const calls = [];
@@ -47,17 +47,19 @@ async function launch({ dark = false, devUrl, saveResult = { canceled: true } } 
   }
   const ipcMain = { handle: (name, callback) => handlers.set(name, callback) };
   const fakeProcess = new EventEmitter();
-  Object.assign(fakeProcess, { env: { LUMIXTOOL_DEV_URL: devUrl }, platform: 'darwin', exit: () => { throw new Error('unexpected exit'); } });
+  Object.assign(fakeProcess, { env: { LUMIXTOOL_DEV_URL: devUrl }, platform: sd ? 'win32' : 'darwin', exit: () => { throw new Error('unexpected exit'); } });
   const nativeTheme = new EventEmitter();
   nativeTheme.shouldUseDarkColors = dark;
   const electron = { app, BrowserWindow, ipcMain, nativeTheme, shell: { openExternal: async url => { calls.push(url); } }, dialog: {
     showMessageBoxSync: () => 0,
     showSaveDialog: async (_window, options) => { calls.push({ saveDialog: options }); return saveResult; },
+    showOpenDialog: async (_window, options) => { calls.push(options); return sd.picked; },
   } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8'), {
-    __dirname: path.resolve(__dirname, '..'), process: fakeProcess,
+    __dirname: path.resolve(__dirname, '..'), process: fakeProcess, Buffer,
     require: name => name === 'electron' ? electron : name === './runtime' ? { Runtime }
-      : name === 'node:fs' ? { ...fs, appendFileSync() {}, mkdirSync() {}, promises: {
+      : name === 'node:child_process' && sd ? { execFile: sd.execFile }
+      : name === 'node:fs' ? { ...fs, appendFileSync() {}, mkdirSync() {}, promises: sd?.io || {
         ...fs.promises, writeFile: async (filename, data) => { calls.push({ filename, data }); },
       } } : require(name),
   });
@@ -91,6 +93,37 @@ test('main uses the dev URL when provided and follows native theme changes', asy
   nativeTheme.shouldUseDarkColors = false;
   nativeTheme.emit('updated');
   assert.equal(window.backgroundColor, '#f5f5f5');
+});
+
+test('SD picker suggests only a unique camera drive and verifies the selected copy', async t => {
+  const root = await fs.promises.mkdtemp(path.join(require('node:os').tmpdir(), 'lumix-sd-'));
+  t.after(() => fs.promises.rm(root, { recursive: true, force: true }));
+  let volumes = 'G:\\\r\n';
+  let scans = 0;
+  const sd = {
+    execFile: (_exe, _args, _options, callback) => { scans++; callback(null, volumes); },
+    io: { ...fs.promises }, picked: { filePaths: [root] },
+  };
+  const { handlers, calls } = await launch({ sd });
+  const files = [{ path: 'MODS/LIST.TXT', base64: Buffer.from('new list').toString('base64') }];
+  const copy = cardMethod => handlers.get('copy-sd-package')({}, { cardMethod, files });
+  await fs.promises.mkdir(path.join(root, 'MODS'));
+  await fs.promises.writeFile(path.join(root, 'MODS', 'LIST.TXT'), 'outdated longer list');
+  assert.equal((await copy('pcstorage')).ok, true);
+  assert.equal(calls.at(-1).defaultPath, 'G:\\');
+  assert.equal(await fs.promises.readFile(path.join(root, 'MODS', 'LIST.TXT'), 'utf8'), 'new list');
+  volumes += 'H:\\\r\n';
+  sd.picked = { canceled: true };
+  assert.equal((await copy('pcstorage')).canceled, true);
+  assert.equal(calls.at(-1).defaultPath, undefined);
+  await copy('reader');
+  assert.equal(scans, 2);
+  sd.picked = { filePaths: [root] };
+  sd.io.readFile = async () => Buffer.from('old list');
+  assert.equal((await copy('reader')).code, 'SD_VERIFY');
+  files[0].path = '../LIST.TXT';
+  assert.equal((await copy('pcstorage')).ok, false);
+  assert.equal(scans, 2);
 });
 
 test('main serializes apply, restore and status; forwards PCM payload unchanged; keeps progress IPC', async () => {

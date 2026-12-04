@@ -1,5 +1,11 @@
 /* Full-screen step wizard (Mi-Home style) used by 一键SD扩展 / 恢复原厂 */
 .wiz-screen {
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --blue: #2563eb;
+  --blue-line: #bfdbfe;
+  --blue-soft: #eff6ff;
   position: fixed;
   inset: 0;
   z-index: 1200;
@@ -197,16 +203,8 @@
 .sd-guide__pages button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; color: #475569; background: transparent; font: inherit; }
 .sd-guide__pages button[aria-pressed="true"] { background: #eaf1ff; color: #174999; font-weight: 700; }
 .sd-guide figure { margin: 0; }
-.sd-guide__preview { display: grid; place-items: center; position: relative; width: 100%; aspect-ratio: 5 / 3; padding: 0; border: 0; background: #15151b; cursor: zoom-in; }
 .sd-guide__screen { display: block; width: 100%; height: auto; }
-.sd-guide__pages .sd-guide__zoom { flex: 0 0 44px; font-size: 18px; }
 .sd-guide figcaption { padding: 12px 14px; font-size: 14px; line-height: 1.55; }
-.sd-guide__dialog { padding: 0; width: min(960px, 100%); max-width: 100%; max-height: 100%; border: 0; background: #18191e; color: white; }
-.sd-guide__dialog::backdrop { background: rgba(0, 0, 0, .8); }
-.sd-guide__dialog header { display: flex; align-items: center; justify-content: space-between; padding: 4px 12px; }
-.sd-guide__dialog header button { min-height: 44px; border: 0; background: transparent; color: white; }
-.sd-guide__detail { overflow: auto; max-height: calc(100dvh - 54px); }
-.sd-guide__detail .sd-guide__screen { display: block; width: max(100%, 760px); max-width: none; }
 .sd-instructions { margin: 0; padding-inline-start: 1.4em; font-size: 14px; line-height: 1.6; }
 .sd-instructions li + li { margin-top: 8px; }
 .wiz-card.sd-instructions { margin-top: 14px; padding: 14px 14px 14px 2.5em; }
@@ -223,4 +221,54 @@
   background: #f6f8fc;
   border-top: 1px solid #e2e8f0;
   box-shadow: 0 -8px 16px rgba(15, 23, 42, 0.04);
+}
+
+/* SD card write method selector: PC(Storage) vs card reader */
+.card-method {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.card-method button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px 11px;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+.card-method button strong {
+  display: block;
+  color: var(--ink);
+  font-size: 12.5px;
+  letter-spacing: -.1px;
+}
+.card-method button small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.card-method button[aria-pressed="true"] {
+  border-color: var(--blue-line);
+  background: var(--blue-soft);
+  box-shadow: 0 0 0 1px var(--blue-line);
+}
+.card-method button[aria-pressed="true"] strong { color: var(--blue); }
+.card-method button:disabled { opacity: .6; cursor: default; }
+.sd-card-alternatives { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
+.sd-card-alternatives button { min-height: 44px; }
+.sd-guide__pages button { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.sd-usb-selection { animation: sdUsbSelect 1.15s ease-out 2; }
+@keyframes sdUsbSelect {
+  0%, 100% { fill: #ffdf2e; }
+  45% { fill: #fff4a0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-usb-selection { animation: none; }
 }

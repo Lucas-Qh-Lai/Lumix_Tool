@@ -81,10 +81,10 @@ function QualityMenu() {
   </>;
 }
 
-export default function CameraMenuScreen({ quality }) {
+export default function CameraMenuScreen({ index }) {
   return <svg className="sd-guide__screen" viewBox="0 0 800 480" aria-hidden="true" fill="#f7f7fa"
     fontFamily="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
     <rect width="800" height="480" fill={ink} />
-    {quality ? <QualityMenu /> : <FormatMenu />}
+    {index === 1 ? <QualityMenu /> : <FormatMenu />}
   </svg>;
 }

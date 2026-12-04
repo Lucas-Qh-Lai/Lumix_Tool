@@ -28,6 +28,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.InputStream;
+import java.io.BufferedInputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -864,6 +865,11 @@ public final class CameraActivity extends Activity {
                         if (out == null) throw new Exception("无法写入：" + name);
                         out.write(buffer);
                     }
+                    Uri saved = findSdChild(treeUri, parent, name);
+                    if (saved == null || !sdFileMatches(saved, buffer)) {
+                        res.put("code", "SD_VERIFY");
+                        throw new Exception("文件校验失败：" + rel);
+                    }
                     bytes += buffer.length;
                 }
                 res.put("ok", true);
@@ -879,42 +885,49 @@ public final class CameraActivity extends Activity {
         });
     }
 
+    private boolean sdFileMatches(Uri uri, byte[] expected) throws Exception {
+        InputStream raw = getContentResolver().openInputStream(uri);
+        if (raw == null) return false;
+        try (BufferedInputStream in = new BufferedInputStream(raw)) {
+            for (byte value : expected) {
+                if (in.read() != (value & 0xff)) return false;
+            }
+            return in.read() == -1;
+        }
+    }
+
     private Uri ensureSdDir(Uri treeUri, Uri parent, String name) throws Exception {
         Uri existing = findSdChild(treeUri, parent, name);
         if (existing != null) return existing;
         Uri created = DocumentsContract.createDocument(getContentResolver(), parent,
                 DocumentsContract.Document.MIME_TYPE_DIR, name);
-        if (created == null) throw new Exception("无法创建目录：" + name);
-        return created;
+        Uri saved = created == null ? null : findSdChild(treeUri, parent, name);
+        if (saved == null) throw new Exception("无法创建目录：" + name);
+        return saved;
     }
 
     private Uri ensureSdFile(Uri treeUri, Uri parent, String name) throws Exception {
         Uri existing = findSdChild(treeUri, parent, name);
-        if (existing != null) {
-            try {
-                DocumentsContract.deleteDocument(getContentResolver(), existing);
-            } catch (Exception ignored) {}
-        }
+        if (existing != null) return existing;
         Uri created = DocumentsContract.createDocument(getContentResolver(), parent,
                 "application/octet-stream", name);
         if (created == null) throw new Exception("无法创建文件：" + name);
         return created;
     }
 
-    private Uri findSdChild(Uri treeUri, Uri parentDoc, String name) {
-        try {
-            String parentId = DocumentsContract.getDocumentId(parentDoc);
-            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
-            try (Cursor cursor = getContentResolver().query(children,
-                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME},
-                    null, null, null)) {
-                while (cursor != null && cursor.moveToNext()) {
-                    if (name.equals(cursor.getString(1))) {
-                        return DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0));
-                    }
+    private Uri findSdChild(Uri treeUri, Uri parentDoc, String name) throws Exception {
+        String parentId = DocumentsContract.getDocumentId(parentDoc);
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
+        try (Cursor cursor = getContentResolver().query(children,
+                new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                null, null, null)) {
+            if (cursor == null) throw new Exception("无法读取 SD 卡目录");
+            while (cursor.moveToNext()) {
+                if (name.equals(cursor.getString(1))) {
+                    return DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0));
                 }
             }
-        } catch (Exception ignored) {}
+        }
         return null;
     }
 

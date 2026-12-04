@@ -9,6 +9,7 @@ import {
 } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
+import SdExtensionWizard from '../sdext/SdExtensionWizard';
 import './FirmwareUpdate.css';
 
 const { Text, Paragraph } = Typography;
@@ -90,6 +91,7 @@ export default function FirmwareUpdate({
 }
 
 function DesktopFirmwareUpdate({ device, navigate }) {
+  const [prepareSd, setPrepareSd] = useState(false);
   const { lang, t } = useI18n();
   const { api, device: cameraInfo = {}, busy, progress, locked, checking, env } = device || {};
 
@@ -797,6 +799,10 @@ function DesktopFirmwareUpdate({ device, navigate }) {
       extra={<span id="fwLuminolState">{lumStatusTag}</span>}
     >
       <Paragraph type="secondary" style={{ marginTop: 0 }}>{t('fw.lumDesc')}</Paragraph>
+      <Button icon={<FolderOpenOutlined />} disabled={actionDisabled || lumIsStaged}
+        onClick={() => setPrepareSd(true)}>{t('wiz.card.prepareFirst')}</Button>
+      {prepareSd && <SdExtensionWizard device={cameraInfo} initialStep={4} prepareOnly
+        onClose={() => setPrepareSd(false)} onCopySd={(files, cardMethod) => api.copySdPackage({ files, cardMethod })} />}
 
       {!connected && <Alert
         type="info"

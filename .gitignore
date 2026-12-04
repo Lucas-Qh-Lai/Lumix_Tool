@@ -15,11 +15,13 @@ pylibs/
 tmp/
 sd_test/
 **/*.bin
+!/app/public/luminol/S5_DK.BIN
 **/*.pcm
 **/*.png
 !/docs/images/*.png
 !/docs/images/**/*.png
 **/*.zip
+!/docs/one-click-sd-extension-screenshots.zip
 **/*.log
 handoff-repo/
 __pycache__/

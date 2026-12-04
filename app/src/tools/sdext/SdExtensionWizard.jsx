@@ -5,6 +5,7 @@ import {
 } from '@ant-design/icons';
 import Wizard, { Modal, ResultBar } from '../../components/wizard/Wizard';
 import MenuGuideArt from '../../components/wizard/MenuGuideArt';
+import UsbMenuScreen, { usbPages } from '../../components/wizard/UsbMenuScreen';
 import { ArtConnect } from '../../components/wizard/Illustrations';
 import { useI18n } from '../../i18n';
 
@@ -22,6 +23,8 @@ export default function SdExtensionWizard({
   onCopySd,
   initialStep = 1,
   initialMode = 'install',
+  initialCardMethod = 'auto',
+  prepareOnly = false,
   backHandlerRef,
 }) {
   const { t } = useI18n();
@@ -35,9 +38,12 @@ export default function SdExtensionWizard({
   const [verifyError, setVerifyError] = useState('');
   const [sdState, setSdState] = useState('idle'); // idle | loading | copying | copied | error
   const [sdError, setSdError] = useState('');
+  const [writtenCount, setWrittenCount] = useState(0);
+  const [prepareFirst, setPrepareFirst] = useState(prepareOnly);
+  const [cardMethod, setCardMethod] = useState(initialCardMethod === 'reader' ? 'reader' : 'pcstorage');
   const [cardOnly, setCardOnly] = useState(false);
+  const [lastRamOnly, setLastRamOnly] = useState(false);
   const [deferred, setDeferred] = useState(false);
-  const [enlarged, setEnlarged] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const copying = sdState === 'loading' || sdState === 'copying';
 
@@ -48,11 +54,20 @@ export default function SdExtensionWizard({
   const ramState = unlock.ramLuminolState || (unlock.ramLuminol ? 'staged' : 'stock');
   const ramLoaded = ramState === 'active';
   const ramStaged = ramState === 'staged';
-  const total = cardOnly ? 3 : mode === 'uninstall' ? 4 : 5;
-  const progress = cardOnly && step >= 4 ? step - 2 : step;
+  const hasRamStatus = connected && (flashInstalled || unlock.ramLuminolState != null || unlock.ramLuminol != null);
+  const reportedRamOnly = !flashInstalled && (ramStaged || ramLoaded);
+  // Moving the USB cable to a reader temporarily removes the camera status.
+  const ramOnly = hasRamStatus ? reportedRamOnly : lastRamOnly;
+  const pc = !ramOnly && cardMethod === 'pcstorage';
+  const total = prepareFirst ? 2 : cardOnly ? 3 : mode === 'uninstall' ? 4 : 5;
+  const progress = prepareFirst ? step - 3 : cardOnly && step >= 4 ? step - 2 : step;
   const staged = !!stageResult?.staged;
   const verified = verifyResult?.ok === true && verifyResult?.verified === true;
   const confirmCancelOnBack = (step === 2 || step === 3) && staged && !verified;
+
+  useEffect(() => {
+    if (hasRamStatus) setLastRamOnly(reportedRamOnly);
+  }, [hasRamStatus, reportedRamOnly]);
 
   function startMode(nextMode) {
     setMode(nextMode);
@@ -117,10 +132,15 @@ export default function SdExtensionWizard({
     try {
       const files = await loadSdPackage();
       setSdState('copying');
-      const res = await onCopySd?.(files);
+      const res = await onCopySd?.(files, pc ? 'pcstorage' : 'reader');
       if (res?.canceled) { setSdState('idle'); return; }
-      if (res?.ok) { setSdState('copied'); setDeferred(false); setStep(5); }
-      else { setSdState('error'); setSdError(res?.error || t('wiz.s5.copyFailed')); }
+      if (!res?.ok) throw new Error(res?.code === 'SD_VERIFY' ? t('wiz.card.checkFailed') : res?.error || t('wiz.s5.copyFailed'));
+      const count = Array.isArray(res.files) ? res.files.length : res.files;
+      if (count !== files.length) throw new Error(t('wiz.card.checkFailed'));
+      setWrittenCount(count);
+      setSdState('copied');
+      setDeferred(false);
+      setStep(5);
     } catch (error) {
       setSdState('error');
       setSdError(error?.message || String(error));
@@ -128,16 +148,17 @@ export default function SdExtensionWizard({
   }
 
   function getBackLabel() {
+    if (step === 4 && prepareFirst && !prepareOnly) return t('wiz.prev');
     if (confirmCancelOnBack) return t('wiz.s3.cancel');
     if (step === 3 && verified) return t('wiz.next');
     return t(step === 1 || step === 4 ? 'wiz.close' : 'wiz.prev');
   }
 
   function back() {
-    if (enlarged) { setEnlarged(false); return; }
     if (helpOpen) { setHelpOpen(false); return; }
     if (confirmCancel) { setConfirmCancel(false); return; }
     if (busy || copying) return;
+    if (step === 4 && prepareFirst && !prepareOnly) { finishPreparation(); return; }
     if (step === 1 || step === 4) { onClose?.(); return; }
     if (confirmCancelOnBack) {
       setStep(3);
@@ -163,6 +184,17 @@ export default function SdExtensionWizard({
     return () => { backHandlerRef.current = null; };
   });
 
+  function finishPreparation() {
+    if (prepareOnly) { onClose?.(); return; }
+    setPrepareFirst(false);
+    setSdState('idle');
+    setSdError('');
+    setStep(1);
+  }
+
+  const prepareButton = <button type="button" className="wiz-secondary"
+    onClick={() => { setPrepareFirst(true); setStep(4); }}>{t('wiz.card.prepareFirst')}</button>;
+
   function renderStep() {
     if (step === 1) {
       if (!connected && device?.mode === 'ptp') {
@@ -180,6 +212,7 @@ export default function SdExtensionWizard({
           <div className="wiz-foot">
             <button type="button" className="wiz-primary" onClick={onOpenConnect}><UsbOutlined />{t('wiz.s1.openConnect')}</button>
             <button type="button" className="wiz-secondary" onClick={() => onRefresh?.(false)}> {t('wiz.s1.recheck')}</button>
+            {prepareButton}
           </div>
         </StepFrame>;
       }
@@ -200,6 +233,7 @@ export default function SdExtensionWizard({
               {checking ? <LoadingOutlined spin /> : <UsbOutlined />}{checking ? t('wiz.s1.checking') : t('wiz.s1.connect')}
             </button>
             <button type="button" className="wiz-secondary" onClick={onOpenConnect}>{t('wiz.s1.openConnect')}</button>
+            {prepareButton}
           </div>
         </StepFrame>;
       }
@@ -231,6 +265,7 @@ export default function SdExtensionWizard({
           <div className="wiz-foot">
             <button type="button" className="wiz-primary" onClick={() => startMode('install')}>{t('wiz.s1.upgradeToFlash')}</button>
             <button type="button" className="wiz-secondary" onClick={() => onSetRam?.(false)}>{t('wiz.s1.restoreRam')}</button>
+            {prepareButton}
           </div>
         </StepFrame>;
       }
@@ -243,6 +278,7 @@ export default function SdExtensionWizard({
         </div>
         <div className="wiz-foot">
           <button type="button" className="wiz-primary" onClick={() => startMode('install')}>{t('wiz.next')}</button>
+          {prepareButton}
         </div>
       </StepFrame>;
     }
@@ -276,7 +312,7 @@ export default function SdExtensionWizard({
         title={t('wiz.guide.title')}
         desc={!verified && t('wiz.guide.intro')}
       >
-        <MenuGuideArt enlarged={enlarged} setEnlarged={setEnlarged} />
+        <MenuGuideArt />
         {!verified && <p className="wiz-tip">{t('wiz.guide.phone')}</p>}
         {verifyError && <ResultBar tone="error" title={t('wiz.failed')} icon={<WarningOutlined />}>{verifyError}</ResultBar>}
         {verifyResult && (verified
@@ -306,31 +342,65 @@ export default function SdExtensionWizard({
 
     if (step === 4) {
       return <StepFrame title={t('wiz.card.title')}
-        desc={!cardOnly && t('wiz.card.verified')}>
-        <div className="wiz-card">
-          <ol className="sd-instructions">
-            <li>{t(cardOnly ? 'wiz.card.disconnect' : 'wiz.card.restart')}</li>
-            <li>{t('wiz.card.files')}</li>
-          </ol>
+        desc={!prepareFirst && !cardOnly && t('wiz.card.verified')}>
+        <div className="card-method" role="group" aria-label={t('wiz.card.methodLabel')}>
+          <button type="button" aria-pressed={pc} disabled={copying || ramOnly} onClick={() => setCardMethod('pcstorage')}>
+            <strong>{t('wiz.card.methodPc')}</strong>
+            <small>{t('wiz.card.methodPcSub')}</small>
+          </button>
+          <button type="button" aria-pressed={!pc} disabled={copying} onClick={() => setCardMethod('reader')}>
+            <strong>{t('wiz.card.methodReader')}</strong>
+            <small>{t('wiz.card.methodReaderSub')}</small>
+          </button>
         </div>
+        {pc && <>
+          <p className="wiz-step-desc">{t('wiz.card.pcStep1')}</p>
+          <MenuGuideArt pages={usbPages} Screen={UsbMenuScreen} />
+        </>}
+        <div className="wiz-card">
+          {pc ? <>
+            <ol className="sd-instructions">
+              <li>{t('wiz.card.pcStep2')}</li>
+              <li>{t('wiz.card.pcStep3')}</li>
+              <li>{t('wiz.card.pcStep4')}</li>
+            </ol>
+            <div className="wiz-tip"><UsbOutlined />{t('wiz.card.pcHint')}</div>
+          </> : <ol className="sd-instructions">
+            <li>{t(ramOnly ? 'wiz.card.readerRam' : 'wiz.card.readerStep1')}</li>
+            <li>{t('wiz.card.pcStep3')}</li>
+            {!ramOnly && <li>{t('wiz.card.readerStep3')}</li>}
+          </ol>}
+        </div>
+        {ramOnly && <ResultBar tone="warn" title={t('wiz.card.ramWarnTitle')} icon={<WarningOutlined />}>
+          {t('wiz.card.ramWarn')}
+        </ResultBar>}
         {sdError && <ResultBar tone="error" title={t('wiz.s5.copyFailed')}>{sdError}</ResultBar>}
         <div className="wiz-foot">
           <button type="button" className="wiz-primary" disabled={copying} onClick={copySd}>
-            {copying ? <LoadingOutlined spin /> : <FolderOpenOutlined />}{t(copying ? 'wiz.s5.copying' : 'wiz.card.copy')}
+            {copying ? <LoadingOutlined spin /> : <FolderOpenOutlined />}
+            {t(copying ? 'wiz.s5.copying' : 'wiz.card.write')}
           </button>
-          <button type="button" className="wiz-secondary" disabled={copying}
+          {!prepareFirst && <div className="sd-card-alternatives"><button type="button" className="wiz-secondary" disabled={copying}
             onClick={() => { setDeferred(false); setStep(5); }}>{t('wiz.card.ready')}</button>
           <button type="button" className="wiz-link" disabled={copying}
-            onClick={() => { setDeferred(true); setStep(5); }}>{t('wiz.card.later')}</button>
+            onClick={() => { setDeferred(true); setStep(5); }}>{t('wiz.card.later')}</button></div>}
         </div>
       </StepFrame>;
     }
 
+    const afterCopy = pc ? 'wiz.card.pcStep4' : 'wiz.card.readerStep3';
+    if (prepareFirst) return <StepFrame title={t('wiz.card.prepared')} desc={t('wiz.card.written', { count: writtenCount })}>
+      {!ramOnly && <p className="wiz-step-desc">{t(afterCopy)}</p>}
+      <div className="wiz-foot"><button type="button" className="wiz-primary" onClick={finishPreparation}>
+        {t(prepareOnly ? 'wiz.finish' : 'wiz.card.returnConnect')}
+      </button></div>
+    </StepFrame>;
+
     return <StepFrame
       title={t(deferred ? 'wiz.card.pending' : 'wiz.card.firstUse')}
-      desc={t(deferred ? 'wiz.card.resume' : 'wiz.card.insert')}>
+      desc={t(deferred ? 'wiz.card.resume' : sdState === 'copied' ? afterCopy : 'wiz.card.insert')}>
       {!deferred && <div className="wiz-card">
-        {sdState === 'copied' && <strong>{t('wiz.s5.copiedTitle')}</strong>}
+        {sdState === 'copied' && <strong>{t('wiz.card.written', { count: writtenCount })}</strong>}
         <ol className="sd-instructions"><li>{t('wiz.s4.step3')}</li><li>{t('wiz.s4.step4')}</li></ol>
       </div>}
       <div className="wiz-foot">

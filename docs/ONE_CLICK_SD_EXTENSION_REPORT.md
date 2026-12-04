@@ -1,6 +1,6 @@
 # 一键SD扩展 / 恢复原厂 · 页面改版生产报告
 
-> 日期：2026-12-04　发布版本：**v0.5.0-beta.5**　范围：`Lumix_Tool` 移动端（Android WebView / 手机布局）　
+> 更新于 2026-12-05，当前版本 **v0.5.0-beta.6**。备卡支持 Android 和 Windows。第六节另列 beta.5 的历史构建记录。
 > 功能定名：**一键SD扩展**（不再与 Luminol 强绑定，内部仍使用 `luminol` profile 标识）
 
 ---
@@ -10,8 +10,8 @@
 1. **首页完成 0 风险 / 风险两级分区**：上方「安全功能」、下方「风险操作」，均使用「短标题 + ? 帮助图标」。
 2. **一键SD扩展成为独立功能**：从首页独立进入，做成类似「米家添加设备」的全屏 5 步引导，每一步底部固定「下一步 / 已完成」操作。
 3. **恢复原厂**：同样改为全屏 2 步引导（SD 卡准备 + 两种救砖方式），与一键SD扩展共用同一套向导外壳与视觉语言。
-4. **不再使用真实照片**：录制质量入口引导改为 **复用 LUT 教程的 `s5-screen` 菜单素材**（左侧图标栏、黄色选中行、深色 LCD），并用 SVG/CSS 做高亮与点击动画。
-5. **修正收尾逻辑**：收尾步骤不再无条件承诺“看到扩展界面”；明确只有 SD 卡里已有 `S5_DK.BIN + MODS/` 时，打开在线手册并返回才会加载扩展。
+4. 录制质量与 USB 模式都使用分页 SVG 菜单图。USB 页按实拍还原扳手、IN/OUT 与黄色选中行。
+5. **修正首次使用逻辑**：首次使用步骤不再无条件承诺“看到扩展界面”；明确只有 SD 卡里已有 `S5_DK.BIN + MODS/` 时，打开在线手册并返回才会加载扩展。
 6. 所有可见文案已同步 **中文 / English / 日本語**；构建、单测、Android 编译均通过。
 
 ---
@@ -33,11 +33,11 @@
 
 | 步骤 | 内容 | 关键交互 |
 | :--- | :--- | :--- |
-| 1 · 连接与状态 | 未连接 → 连接指引；普通 USB 模式 → 提示切换；已连接未激活 → 1.4 s 后自动进入第 2 步；已激活 → 状态卡 + **卸载并恢复原厂** / 重新写入；纯 RAM 已就绪 → 可转持久引导或恢复 RAM | 连接/重新检测、打开连接页、卸载、重写 |
+| 1 · 连接与状态 | 检测相机状态，或直接先准备 SD 卡。已激活的相机可备卡或卸载 | 连接、先准备 SD 卡、下一步 |
 | 2 · 确认写入 | 二次确认：仅写 2 KiB postboot2、在线手册入口、写完拔电池；勾选风险确认后才能提交；显示暂存结果 | 确认写入 / 确认卸载、上一步 |
-| 3 · 相机触发 | 复用 LUT 教程的深色菜单素材：左侧视频图标高亮、`录制质量` 黄色选中行高亮、MENU/SET 键帽脉冲；下方小屏显示“看到此页即已触发” | 「我已打开录制质量」→ 回读校验；校验失败提示；取消本次写入 |
-| 4 · 收尾 | 拔 USB、电池 5 秒、开机；**若 SD 卡已准备好**，打开一次在线手册并按返回；否则提示先完成下一步 | 已完成 → 第 5 步（卸载流程则直接完成） |
-| 5 · SD 卡（可选） | 插入 SD 卡/读卡器，选择存储位置，自动写入 `S5_DK.BIN` + `MODS/`；完成后弹窗提示插回相机 | 选择存储并拷贝 / 跳过；拷贝完成弹窗 |
+| 3 · 相机触发 | 切换两页录制质量菜单示意图，对照相机画面 | 确认后回读校验，或取消本次写入 |
+| 4 · 准备 SD 卡 | 正常开机，在扳手 → IN/OUT → USB → USB 模式中选择 PC(Storage)。连接手机或电脑，选卡的根目录。手机未显示相机盘时可改用读卡器或电脑 | 选择目录并写入、我的卡已准备好、稍后准备 |
+| 5 · 首次使用 | 显示实际写入的文件数。弹出相机盘或插回读卡器中的卡，正常开机使用 | 我已看到扩展界面、返回准备 SD 卡 |
 
 <table>
 <tr>
@@ -56,18 +56,32 @@
 <tr>
 <td><img src="images/one-click-sd-extension/sd-step2-confirm.png" alt="确认写入" width="240"></td>
 <td><img src="images/one-click-sd-extension/sd-step3-menu.png" alt="录制质量入口" width="240"></td>
-<td><img src="images/one-click-sd-extension/sd-step4-finish.png" alt="收尾" width="240"></td>
+<td><img src="images/one-click-sd-extension/sd-step4-card-pc.png" alt="准备 SD 卡：PC(Storage)" width="240"></td>
 </tr>
 <tr>
 <td align="center">② 二次确认写入</td>
 <td align="center">③ MENU → 视频 → 录制质量</td>
-<td align="center">④ 收尾（依赖 SD 内容）</td>
+<td align="center">④ 准备 SD 卡 · PC(Storage)</td>
 </tr>
 </table>
 
-![准备 SD 卡](images/one-click-sd-extension/sd-step5-sd.png)
+<table>
+<tr>
+<td><img src="images/one-click-sd-extension/sd-step4-card-reader.png" alt="备用：读卡器 / 其他目录" width="300"></td>
+<td><img src="images/one-click-sd-extension/sd-step5-first-use.png" alt="首次使用" width="300"></td>
+</tr>
+<tr>
+<td align="center">④ 备用：读卡器 / 其他目录</td>
+<td align="center">⑤ 首次使用</td>
+</tr>
+</table>
 
-> 说明：第 3 步的菜单示意图复用了 LUT 教程的 `MenuRail` / `MenuRows` / `MenuHeading` 与 `s5-screen` 深色 LCD 样式；图标（相机、摄像机、扳手、齿轮、用户、播放）与 LUT 教程完全同源，未再引入真实照片。
+第 4 步可在 USB、USB 模式、PC(Storage) 三页间切换。图中的黄色选中行短暂闪亮。开启系统减少动态效果后保持静止。
+
+<table><tr>
+<td><img src="images/one-click-sd-extension/sd-step4-usb-mode.png" alt="USB 菜单中的 USB 模式" width="300"></td>
+<td><img src="images/one-click-sd-extension/sd-step4-storage.png" alt="USB 模式中的 PC(Storage)" width="300"></td>
+</tr></table>
 
 ---
 
@@ -112,8 +126,8 @@
 
 - 复用既有服务模式 API：`setLuminolRam`、`stageFlashUnlock`、`verifyFlashUnlock`、`cancelFlashUnlock`、`pickFirmware`、`verifyFirmware`、`copyFirmwareToSd`。
 - **SD 扩展包**：`app/public/luminol/` 内置 `S5_DK.BIN` + `MODS/`（12 个文件，由构建复制到 `renderer-dist` / Android assets）。
-  - 桌面端新增 `copy-sd-package` IPC：渲染层读取内置文件 → 主进程选择目录并写入（路径白名单 + 4 MiB 上限）。
-  - Android 端新增 `copySdPackage` 原生方法：`ACTION_OPEN_DOCUMENT_TREE` 选择 SD 根目录 → 通过 `DocumentsContract` 写 `S5_DK.BIN` 与 `MODS/`，自动处理已存在文件。
+  - Windows 的「固件安全更新」页提供「先准备 SD 卡」。PC(Storage) 入口优先打开唯一匹配的可移动卷。匹配条件为 LUMIX 卷标、DCIM 目录或 S5_DK.BIN 文件。出现多个匹配、检测超时或使用读卡器时，用户手动选目录。主进程沿用原有路径限制和 4 MiB 上限。
+  - Android 通过系统目录选择器（SAF）访问卡。两端都会覆盖旧文件，并在关闭写入句柄后逐个按字节回读。校验失败时停在备卡页，可重试。
 - 恢复原厂复用 `copyFirmwareToSd`：同一份已校验官方固件可分别以原名与 `MC801.upd` 拷贝。
 
 ### 5.3 预览与截图
@@ -129,6 +143,14 @@
 
 ## 六、验证与构建结果
 
+### beta.6 备卡验收
+
+- 隔离源码构建通过 87 项前端测试。中、英、日各 809 个文案键，缺失和空值均为 0。
+- 412 px 预览覆盖三页 SVG、读卡器、固定底栏、取消、重试、减少动态效果和提前备卡。纯 RAM 状态下拔掉相机线接读卡器，仍保持读卡器选项。
+- Windows Electron 临时目录实测覆盖旧 LIST.TXT，12 个文件回读一致。Android 已编译并签名，真实手机 SAF 挂载和写入留待实机验收。
+
+### beta.5 历史构建记录
+
 | 项目 | 命令 | 结果 |
 | :--- | :--- | :--- |
 | 前端单测 | `npm test`（app） | **86 / 86 通过**，0 失败 |
@@ -139,7 +161,7 @@
 | Android Release APK | — | `app/release/LumixTool-0.5.0-beta.5.apk`（1,901,755 B，签名证书与 beta.4 一致） |
 | Windows Release ZIP | `npm run dist:win` | `app/release/LumixTool-0.5.0-beta.5-win-x64.zip`（164,905,888 B） |
 | 手机安装 | `adb install -r` + `am start` | **Success**，已安装 495 / 0.5.0-beta.5，冷启动 OK |
-| i18n 一致性 | 三语字典比对 | zh/en/ja 各 **755** 键，`wiz.*` + `mobile.home.*` **0 缺失 / 0 空值** |
+| i18n 一致性 | 三语字典比对 | zh/en/ja 各 **798** 键，`wiz.*` + `mobile.home.*` **0 缺失 / 0 空值** |
 | 文件资产 | `SD_FILES` 比对 | `public/luminol` 12/12 存在 |
 
 发布产物 SHA-256：
@@ -159,8 +181,8 @@ a9197263e7eee935a8346312cd8b94b1f9b4b9a1c8bad38ff8e0cc6edb095370  LumixTool-0.5.
 1. **截图使用 mock 设备**：所有页面均在 mock bridge 下渲染；真实设备上的服务模式读写仍走既有、已实机验证的 Python/Java 协议。
 2. **Android SD 目录拷贝为新增原生能力**：已通过编译，但未在真机 SAF 上逐项验证；建议在 Android 上实测一次“选择 SD 根目录 → 写入 12 个文件 → 插回相机”。
 3. **第 3 步菜单示意图**：按实机菜单照片重绘的 SVG 示意，未使用照片；若后续拿到官方菜单截图，可替换 `MenuGuideArt` 中的图标/文案。
-4. **收尾步骤依赖 SD 内容**：已在文案中明确；如果 SD 卡没有 `S5_DK.BIN + MODS/`，打开在线手册不会出现扩展界面，这是预期行为。
-5. **桌面端**：本次改版聚焦移动端首页；桌面端仍在「固件安全更新」内保留旧的高级卡片。如需桌面端也拆成独立工具，可复用同一批向导组件。
+4. **首次使用依赖 SD 内容**：已在文案中明确；如果 SD 卡没有 `S5_DK.BIN + MODS/`，打开在线手册不会出现扩展界面，这是预期行为。
+5. **桌面端**：备卡入口在「固件安全更新」的 SD 扩展卡片内，独立全屏五步安装向导位于移动端。
 6. **卸载流程**：已支持（已激活状态 → 卸载并恢复原厂 → 触发卸载 → 收尾），但同样建议实机走一遍完整卸载。
 
 ---

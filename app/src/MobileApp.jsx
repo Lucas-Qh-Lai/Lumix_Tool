@@ -39,11 +39,15 @@ export default function MobileApp({ initialLang = null, initialModel = null } = 
 /* Screenshot / docs preview entry: ?preview=home | sdext-3 | restore-2 */
 function readPreview() {
   try {
-    const value = new URLSearchParams(globalThis.location?.search || '').get('preview');
+    const params = new URLSearchParams(globalThis.location?.search || '');
+    const value = params.get('preview');
     if (!value) return null;
-    if (value === 'home') return { page: null, step: 1 };
+    const card = params.get('card') === 'reader' ? 'reader' : 'pcstorage';
+    if (value === 'home') return { page: null, step: 1, card };
     const [tool, stepText] = value.split('-');
-    if (tool === 'sdext' || tool === 'restore') return { page: tool, step: Math.max(1, Number(stepText) || 1) };
+    if (tool === 'sdext' || tool === 'restore') {
+      return { page: tool, step: Math.max(1, Number(stepText) || 1), card };
+    }
   } catch { /* ignore */ }
   return null;
 }
@@ -54,7 +58,7 @@ function MobileAppShell() {
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const modelPickerOpenRef = useRef(false);
   modelPickerOpenRef.current = modelPickerOpen;
-  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.5';
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.6';
   const writeLabel = t('status.busy');
   const keepAwakeHint = t('mobile.audio.keepAwake');
   const restartHint = t('mobile.audio.restartHint');
@@ -205,9 +209,9 @@ function MobileAppShell() {
     () => invokeNative('cancelFlashUnlock'),
   ), [runExclusive, t]);
 
-  const copySdPackage = useCallback(async files => {
+  const copySdPackage = useCallback(async (files, cardMethod) => {
     if (typeof window !== 'undefined' && typeof window.api?.copySdPackage === 'function') {
-      return window.api.copySdPackage({ files });
+      return window.api.copySdPackage({ files, cardMethod });
     }
     return invokeNative('copySdPackage', { files });
   }, []);
@@ -751,6 +755,7 @@ function MobileAppShell() {
           onCancel={sdCancel}
           onCopySd={copySdPackage}
           initialStep={previewNav?.page === 'sdext' ? previewNav.step : 1}
+          initialCardMethod={previewNav?.page === 'sdext' ? previewNav.card : 'auto'}
           backHandlerRef={sdBack}
         />}
 

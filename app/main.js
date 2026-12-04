@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const os = require('node:os');
+const { execFile } = require('node:child_process');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, dialog, nativeTheme, shell } = require('electron');
 const { Runtime } = require('./runtime');
@@ -182,6 +183,28 @@ ipcMain.handle('copy-firmware-to-sd', async (_event, options) => {
     expectedSha256,
   });
 });
+// A missing or ambiguous drive leaves the directory picker at its usual location.
+function detectCameraSdRoot() {
+  if (process.platform !== 'win32') return Promise.resolve(undefined);
+  const query = `
+    foreach ($drive in [IO.DriveInfo]::GetDrives()) {
+      try {
+        if ($drive.DriveType -ne 'Removable' -or !$drive.IsReady) { continue }
+        $root = $drive.RootDirectory.FullName
+        if ($drive.VolumeLabel -eq 'LUMIX' -or
+            [IO.Directory]::Exists([IO.Path]::Combine($root, 'DCIM')) -or
+            [IO.File]::Exists([IO.Path]::Combine($root, 'S5_DK.BIN'))) { $root }
+      } catch { continue }
+    }`;
+  return new Promise(resolve => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', query],
+      { windowsHide: true, timeout: 3000 }, (error, stdout) => {
+        const roots = stdout.trim().split(/\r?\n/);
+        resolve(!error && roots.length === 1 && /^[A-Z]:\\$/i.test(roots[0]) ? roots[0] : undefined);
+      });
+  });
+}
+
 // One-click SD extension: copy the bundled S5_DK.BIN + MODS/ package to a picked SD root.
 ipcMain.handle('copy-sd-package', async (_event, options) => {
   const list = Array.isArray(options?.files) ? options.files : [];
@@ -202,6 +225,7 @@ ipcMain.handle('copy-sd-package', async (_event, options) => {
   }
   const picked = await dialog.showOpenDialog(win, {
     title: '选择 SD 卡根目录',
+    defaultPath: options?.cardMethod === 'pcstorage' ? await detectCameraSdRoot() : undefined,
     properties: ['openDirectory', 'createDirectory'],
   });
   if (picked.canceled || !picked.filePaths?.[0]) return { ok: true, canceled: true };
@@ -211,6 +235,10 @@ ipcMain.handle('copy-sd-package', async (_event, options) => {
       const target = path.join(root, ...file.rel.split('/'));
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
       await fs.promises.writeFile(target, file.buffer);
+    }
+    for (const file of files) {
+      const written = await fs.promises.readFile(path.join(root, file.rel));
+      if (!written.equals(file.buffer)) return { ok: false, code: 'SD_VERIFY' };
     }
   } catch (error) {
     return { ok: false, error: error.message || String(error) };
