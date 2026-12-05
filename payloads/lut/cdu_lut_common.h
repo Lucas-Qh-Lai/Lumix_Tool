@@ -5,9 +5,11 @@
 
 #define LOG_BASE        ((volatile uint32_t *)0x8F300000u)
 #define PREV_STATE_BASE ((volatile CduPrevState *)0x8F300180u)
-#define CDU_PREV_SLOTS  4u
+#define CDU_PREV_SLOTS  8u /* up to four queued jobs on each CDU channel */
 #define LUT_SCRATCH_VA  0x06371600u /* L1-cached RW cave: 0x06371600..0x06373FC3 (< 0x06374000), 5632 B code headroom */
 #define RTOS_DLY_TSK    ((int32_t (*)(uint32_t))0x866C23E9u) /* Verified uITRON dly_tsk(ms) (Thumb) */
+/* Cached word beyond the largest LUT table, zeroed before installing the hook. */
+#define CDU_LUT_LOCK    ((uint32_t *)0x06373FFCu)
 
 typedef struct {
     uint32_t y_addr;
@@ -274,7 +276,7 @@ typedef int32_t (*cdu_apply_view_fn)(uint32_t y_va, uint32_t uv_va,
 
 typedef uint32_t (*cdu_prepare_lut_fn)(uint32_t lut_ptr, uint32_t *lut_table);
 
-static void cdu_lut_dispatch(uint32_t *p, uint32_t caller_lr,
+static void cdu_lut_process(uint32_t *p, uint32_t caller_lr,
                              uint32_t magic, uint32_t *lut_table,
                              cdu_prepare_lut_fn prepare_fn,
                              cdu_apply_view_fn apply_fn) {
@@ -295,9 +297,6 @@ static void cdu_lut_dispatch(uint32_t *p, uint32_t caller_lr,
     }
     hdr[1] = hdr[1] + 1u;
 
-    if (!p) return;
-
-    uint32_t ch        = p[0];
     uint32_t y_addr    = p[1];
     uint32_t uv_addr   = p[2];
     uint32_t w         = p[8];
@@ -307,15 +306,14 @@ static void cdu_lut_dispatch(uint32_t *p, uint32_t caller_lr,
     uint32_t packed    = p[15];
     uint32_t fmt_44    = p[17];
     uint32_t fmt_48    = p[18]; /* 1=4:2:2 (NV16), 0=4:2:0 (NV12) */
-    /* Verified DC-S5 V2.9 03_program.bin @ 0x06890172 & 0x068245B0:
-     * param+0x58 != 0 (CDU HW bit 19 dummy/bit-count mode) and param+0x74 == 0xFFFFFFFF
-     * explicitly tag hardware rate-control estimate passes. */
-    int      hw_is_est = (p[22] != 0u) || (p[29] == 0xFFFFFFFFu);
+    /* +0x58 also enables size limits on final encodes. Only the unbounded
+     * bit-count pass (+0x74 == UINT32_MAX) identifies a hardware estimate. */
+    int      hw_is_est = (p[29] == 0xFFFFFFFFu);
 
-    /* Filter: CH 0, semi-planar NV16 (4:2:2), valid geometry.
+    /* Filter: semi-planar NV16 (4:2:2), valid geometry.
      * Stride cap 65408 (max 128B-aligned uint16_t) covers 24MP 6000x4000 k=3 (18048).
      * NV12 (fmt_48 == 0) is left untouched. */
-    if (ch != 0u || packed != 0u || fmt_44 != 1u || fmt_48 == 0u ||
+    if (packed != 0u || fmt_44 != 1u || fmt_48 == 0u ||
         w < 16u || w > 8192u || (w & 3u) != 0u ||
         h < 16u || h > 6144u ||
         y_stride < w || y_stride > 65408u ||
@@ -455,6 +453,23 @@ static void cdu_lut_dispatch(uint32_t *p, uint32_t caller_lr,
              ((uint32_t)(is_est ? 1u : 0u) << 16) | ((uint32_t)(decimated ? 1u : 0u) << 24);
     rec[6] = (y_stride & 0xFFFFu) | ((uv_stride & 0xFFFFu) << 16);
     rec[7] = caller_lr;
+}
+
+static void cdu_lut_dispatch(uint32_t *p, uint32_t caller_lr,
+                             uint32_t magic, uint32_t *lut_table,
+                             cdu_prepare_lut_fn prepare_fn, cdu_apply_view_fn apply_fn) {
+    if (!p || p[0] > 1u) return;
+    /* Open CH 1 only to the two DC-S5 V2.9 still-JPEG call sites (Thumb LR,
+     * either DRAM alias). Preserve existing CH 0 callers. */
+    uint32_t lr = caller_lr & 0x7FFFFFFFu;
+    if (p[0] == 1u && lr != 0x0677A6EBu && lr != 0x06890D3Du) return;
+
+    /* Both CDU tasks share the LUT scratch table and in-place frame history.
+     * Let the owner run even if the waiting task has higher RTOS priority. */
+    while (__atomic_exchange_n(CDU_LUT_LOCK, 1u, __ATOMIC_ACQUIRE))
+        RTOS_DLY_TSK(1u);
+    cdu_lut_process(p, caller_lr, magic, lut_table, prepare_fn, apply_fn);
+    __atomic_store_n(CDU_LUT_LOCK, 0u, __ATOMIC_RELEASE);
 }
 
 #endif /* CDU_LUT_COMMON_H */

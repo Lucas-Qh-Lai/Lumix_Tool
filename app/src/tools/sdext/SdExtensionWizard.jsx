@@ -168,7 +168,7 @@ export default function SdExtensionWizard({
     setSdError('');
     setSdAction(action);
     try {
-      const result = await runCardAction(action, pc ? 'pcstorage' : 'reader', { onCopySd, onVerifySd, t });
+      const result = await runCardAction(action, cardMethod === 'pcstorage' ? 'pcstorage' : 'reader', { onCopySd, onVerifySd, t });
       if (!result) return;
       setSdResult(result);
       setDeferred(false);

@@ -145,7 +145,7 @@ test('Runtime.uploadLutSlot works in mock mode and rejects invalid input or unve
   }
 });
 
-test('lut_payloads.json: desktop and Android manifests match and satisfy v3.7 ARM cave invariants', () => {
+test('lut_payloads.json: desktop and Android manifests match and satisfy v3.8 ARM cave invariants', () => {
   const repoRoot = path.join(__dirname, '..', '..');
   const desktopPath = path.join(repoRoot, 'app', 'python', 'lut_payloads.json');
   const androidPath = path.join(repoRoot, 'android', 'src', 'main', 'assets', 'lut_payloads.json');
@@ -155,7 +155,7 @@ test('lut_payloads.json: desktop and Android manifests match and satisfy v3.7 AR
   assert.equal(desktopText, androidText, 'desktop and Android lut_payloads.json must stay identical');
 
   const manifest = JSON.parse(desktopText);
-  assert.equal(manifest.version, '3.7');
+  assert.equal(manifest.version, '3.8');
   assert.equal(manifest.payloadAddr, '0x86370000');
   assert.equal(manifest.hookAddr, '0x868243C0');
   assert.equal(manifest.hookOrigHex, '2de9f043');
@@ -163,7 +163,7 @@ test('lut_payloads.json: desktop and Android manifests match and satisfy v3.7 AR
 
   const MAX_CODE_BYTES = 0x1600; // Must stay strictly before LUT scratch cave at 0x06371600
   const bins = {};
-  for (const [mode, expectedMagic] of [['fast', '0x4C55543D'], ['lossless', '0x4C55543C']]) {
+  for (const [mode, expectedMagic] of [['fast', '0x4C55543F'], ['lossless', '0x4C55543E']]) {
     const entry = manifest[mode];
     assert.equal(entry.magic, expectedMagic);
     const buf = Buffer.from(entry.base64, 'base64');

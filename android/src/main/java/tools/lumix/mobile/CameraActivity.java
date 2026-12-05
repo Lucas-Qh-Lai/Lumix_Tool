@@ -730,6 +730,36 @@ public final class CameraActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    /** Create, write and read back a probe file so a read-only exFAT card fails before any real file is written. */
+    private void ensureSdTreeWritable(Uri treeUri, Uri rootDoc) throws Exception {
+        final String probe = "LUMIXPRO.TMP";
+        deleteDocumentQuietly(findSdChild(treeUri, rootDoc, probe));
+        Uri created = DocumentsContract.createDocument(getContentResolver(), rootDoc,
+                "application/octet-stream", probe);
+        final String message = "手机无法写入相机 USB 盘（可能 exFAT 只读）；请改用读卡器或电脑的 PC(Storage)。";
+        if (created == null) throw new IOException(message);
+        byte[] sample = new byte[]{'L', 'U', 'M', 'I', 'X'};
+        try {
+            ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(created, "rw");
+            if (fd == null) throw new IOException("无法创建写入流");
+            try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(fd)) {
+                out.write(sample);
+                out.flush();
+            }
+            SdPackageFiles.OpenedFile check = readSdFile(treeUri, rootDoc, probe);
+            if (check == null) throw new IOException("写入校验失败（0 字节）");
+            try (InputStream in = check.stream) {
+                for (int i = 0; i < sample.length; i++) {
+                    if (in.read() != (sample[i] & 0xff)) throw new IOException("写入校验失败（0 字节）");
+                }
+            }
+        } catch (Exception e) {
+            throw new IOException(message, e);
+        } finally {
+            deleteDocumentQuietly(created);
+        }
+    }
+
     private void finishPickFirmware(int resultCode, Intent data) {
         final String reqId = pendingPickFirmwareRequestId;
         pendingPickFirmwareRequestId = null;
@@ -842,6 +872,7 @@ public final class CameraActivity extends Activity {
             try {
                 Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri,
                         DocumentsContract.getTreeDocumentId(treeUri));
+                if (!verifyOnly) ensureSdTreeWritable(treeUri, rootDoc);
                 SdPackageFiles.Reader reader = path -> readSdFile(treeUri, rootDoc, path);
                 res = verifyOnly ? SdPackageFiles.verify(filesJson, reader)
                         : SdPackageFiles.copy(filesJson, reader, path -> openSdDestination(treeUri, rootDoc, path));

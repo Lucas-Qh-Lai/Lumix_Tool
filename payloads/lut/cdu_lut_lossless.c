@@ -1,10 +1,10 @@
 #include "cdu_lut_common.h"
 
 #define LUT_RGB9           ((uint32_t *)LUT_SCRATCH_VA) /* 729 x 4 = 2,916 B (0x06371600..0x06372163 < 0x06374000) */
-#define LUT_LOSSLESS_MAGIC 0x4C55543Cu                  /* 'LUT<' v3.7 lossless + JPEG-only estimate-pass fix */
+#define LUT_LOSSLESS_MAGIC 0x4C55543Eu                  /* 'LUT>' v3.8 dual-channel lossless */
 
 /*
- * v3.7 Lossless Cooperative Engine (Bit-exact 9^3 color + uITRON dly_tsk Yield):
+ * v3.8 Lossless Cooperative Engine (Bit-exact 9^3 color + uITRON dly_tsk Yield):
  * - Fixed Panasonic 0xBEEF (G,B,R) hardware channel order
  * - Stores unpacked 2.9 KB 9^3 LUT in proven L1-cached cave 0x06371600 (<128 B stack for safe RTOS yield!)
  * - 100% branchless 3-swap tetrahedral + SWAR (R|B<<16) interpolation (zero mispredictions!)

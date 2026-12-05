@@ -348,6 +348,7 @@ public final class LumixProtocol {
     public static final byte[] LUT_PLAYBACK_ORIG = new byte[]{(byte) 0x13, (byte) 0xD0};
     public static final byte[] LUT_PLAYBACK_PATCH = new byte[]{(byte) 0x13, (byte) 0xE0};
     public static final long LUT_LOG_ADDR = 0x8F300000L;
+    private static final long LUT_LOCK_ADDR = 0x06373FFCL;
     public static final long LUT_VA_MON_ADDR = 0x88BDC310L;
     public static final long LUT_VA_ID_ADDR = 0x88BDC330L;
     public static final long LUT_SLOTS_PTR_ADDR = 0x88A9D47CL;
@@ -887,6 +888,7 @@ public final class LumixProtocol {
         int totalHw = payloadBytes.length / 2 + 4;
         int done = 0;
         writeHalfwords(t, LUT_LOG_ADDR, new byte[32]);
+        writeHalfwords(t, LUT_LOCK_ADDR, new byte[4]);
         done++;
         if (listener != null) listener.onProgress(done, totalHw);
 

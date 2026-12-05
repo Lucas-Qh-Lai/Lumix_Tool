@@ -347,6 +347,7 @@ LUT_PLAYBACK_ADDR = 0x866AE770
 LUT_PLAYBACK_ORIG = bytes.fromhex("13d0")   # beq.n 0x866ae79a
 LUT_PLAYBACK_PATCH = bytes.fromhex("13e0")  # b.n   0x866ae79a
 LUT_LOG_ADDR = 0x8F300000
+LUT_LOCK_ADDR = 0x06373FFC
 LUT_VA_MON_ADDR = 0x88BDC310
 LUT_VA_ID_ADDR = 0x88BDC330
 LUT_SLOTS_PTR_ADDR = 0x88A9D47C
@@ -1261,6 +1262,7 @@ def apply_lut(svc, enable, mode="fast", playback_fix=True):
     done = 0
     # Zero log header (32 bytes)
     write_halfwords(svc, LUT_LOG_ADDR, b"\x00" * 32)
+    write_halfwords(svc, LUT_LOCK_ADDR, b"\x00" * 4)
     done += 1
     print("PROGRESS %d %d" % (done, total_hw), flush=True)
 

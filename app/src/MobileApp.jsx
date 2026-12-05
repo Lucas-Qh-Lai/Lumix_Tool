@@ -60,7 +60,7 @@ function MobileAppShell() {
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const modelPickerOpenRef = useRef(false);
   modelPickerOpenRef.current = modelPickerOpen;
-  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.9';
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0';
   const writeLabel = t('status.busy');
   const keepAwakeHint = t('mobile.audio.keepAwake');
   const restartHint = t('mobile.audio.restartHint');
@@ -236,7 +236,7 @@ function MobileAppShell() {
     if (typeof window !== 'undefined' && typeof window.api?.copySdPackage === 'function') {
       return window.api.copySdPackage({ files, cardMethod });
     }
-    return invokeNative('copySdPackage', { files });
+    return invokeNative('copySdPackage', { files, cardMethod });
   }, []);
 
   const verifySdPackage = useCallback((files, cardMethod) => {

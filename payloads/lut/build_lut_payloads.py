@@ -15,8 +15,8 @@ REPO_ROOT = LUT_DIR.parent.parent
 MAX_CODE_BYTES = 0x1600  # 0x86370000..0x863715FF before LUT scratch cave at 0x06371600
 
 PAYLOADS = (
-    ("fast", "cdu_lut_fast.c", "0x4C55543D"),
-    ("lossless", "cdu_lut_lossless.c", "0x4C55543C"),
+    ("fast", "cdu_lut_fast.c", "0x4C55543F"),
+    ("lossless", "cdu_lut_lossless.c", "0x4C55543E"),
 )
 
 MANIFEST_PATHS = (
@@ -108,7 +108,7 @@ def main() -> int:
     objdump = find_arm_tool("arm-none-eabi-objdump")
 
     manifest = {
-        "version": "3.7",
+        "version": "3.8",
         "payloadAddr": "0x86370000",
         "hookAddr": "0x868243C0",
         "hookOrigHex": "2de9f043",

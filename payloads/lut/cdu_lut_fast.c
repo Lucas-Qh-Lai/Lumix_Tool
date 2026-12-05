@@ -1,10 +1,10 @@
 #include "cdu_lut_common.h"
 
 #define LUT_YUV       ((uint32_t *)LUT_SCRATCH_VA) /* 9x9x33 x 4 = 10,692 B (0x06371600..0x06373FC3 < 0x06374000) */
-#define LUT_FAST_MAGIC 0x4C55543Du                 /* 'LUT=' v3.7 fast + JPEG-only estimate-pass fix */
+#define LUT_FAST_MAGIC 0x4C55543Fu                 /* 'LUT?' v3.8 dual-channel fast */
 
 /*
- * v3.7 Cooperative Background Engine (Direct YUV->YUV 9x9x33 + uITRON dly_tsk Yield):
+ * v3.8 Cooperative Background Engine (Direct YUV->YUV 9x9x33 + uITRON dly_tsk Yield):
  * - Fixed Panasonic 0xBEEF (G,B,R) hardware channel order
  * - Pre-bakes 10.4 KB 9x9x33 Direct YUV->YUV LUT in noinline helper so main loop stack is <128 B!
  * - Yields CPU via uITRON dly_tsk(4) every 64 rows (~16 ms slices) on full-res stills (w >= 2400)
