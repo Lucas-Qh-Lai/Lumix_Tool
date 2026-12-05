@@ -28,7 +28,10 @@ export function openExternal(url = GITHUB_REPO_URL) {
   return Promise.resolve({ ok: true });
 }
 
-export function invokeNative(method, payload = {}) {
+// An optional signal detaches the caller from a reply. It sends no command to
+// the device and cannot cancel any native work already in progress.
+export function invokeNative(method, payload = {}, signal) {
+  if (signal?.aborted) return Promise.resolve({ ok: false, abandoned: true });
   if (!hasNativeBridge()) {
     return Promise.resolve({
       ok: false,
@@ -39,12 +42,18 @@ export function invokeNative(method, payload = {}) {
   }
   const requestId = `req_${nextRequestId++}_${Date.now()}`;
   return new Promise(resolve => {
-    pendingRequests.set(requestId, { resolve });
+    const finish = result => {
+      signal?.removeEventListener('abort', abandon);
+      pendingRequests.delete(requestId);
+      resolve(result);
+    };
+    const abandon = () => finish({ ok: false, abandoned: true });
+    pendingRequests.set(requestId, { resolve: finish });
+    signal?.addEventListener('abort', abandon, { once: true });
     try {
       window.LumixAndroid.invoke(requestId, method, JSON.stringify(payload || {}));
     } catch (error) {
-      pendingRequests.delete(requestId);
-      resolve({ ok: false, connected: false, error: error.message || String(error) });
+      finish({ ok: false, connected: false, error: error.message || String(error) });
     }
   });
 }

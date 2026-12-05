@@ -1,5 +1,5 @@
 import { useAudioPreview } from './hooks/useAudioPreview';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ConfigProvider } from 'antd';
 import {
   ArrowLeftOutlined, BgColorsOutlined, CameraOutlined, CheckCircleFilled, UploadOutlined,
@@ -23,6 +23,7 @@ import { applySoundBatch, GITHUB_REPO_URL, invokeNative, openExternal, restoreSo
 import MobileButtonGuide from './MobileButtonGuide';
 import LanguagePicker from './components/LanguagePicker';
 import CameraModelSheet from './components/CameraModelSheet';
+import { observeCameraMotion } from './components/cameraMotion.mjs';
 import { I18nProvider, LANGUAGES, useI18n } from './i18n';
 import { CameraModelProvider, useCameraModel } from './cameraModels';
 import './mobile.css';
@@ -58,7 +59,7 @@ function MobileAppShell() {
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const modelPickerOpenRef = useRef(false);
   modelPickerOpenRef.current = modelPickerOpen;
-  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.8';
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.9';
   const writeLabel = t('status.busy');
   const keepAwakeHint = t('mobile.audio.keepAwake');
   const restartHint = t('mobile.audio.restartHint');
@@ -137,6 +138,25 @@ function MobileAppShell() {
   const [progress, setProgress] = useState(null);
   const [pendingFlashCommit, setPendingFlashCommit] = useState(null);
   const busyRef = useRef(false);
+  const sdSession = useRef(null);
+  const statusRequest = useRef(0);
+  useLayoutEffect(() => {
+    if (page !== 'sdext') return;
+    const session = new AbortController();
+    sdSession.current = session;
+    return () => {
+      session.abort();
+      sdSession.current = null;
+    };
+  }, [page]);
+
+  const leaveSdUnconfirmed = useCallback(() => {
+    sdSession.current?.abort();
+    statusRequest.current++;
+    setChecking(false);
+    setDevice({ connected: false, mode: 'none' });
+    goBack();
+  }, [goBack]);
 
   // Audio page state
   const [slotTab, setSlotTab] = useState('common'); // 'common' | 'all'
@@ -156,18 +176,22 @@ function MobileAppShell() {
 
   const refreshDevice = useCallback(async (requestPermission = false) => {
     if (busyRef.current) return null;
+    const request = ++statusRequest.current;
+    const signal = sdSession.current?.signal;
     setChecking(true);
     try {
-      const res = await invokeNative('status', { requestPermission });
+      const res = await invokeNative('status', { requestPermission }, signal);
+      if (request !== statusRequest.current || signal?.aborted) return null;
       if (res && !res.busy) setDevice(res);
       return res;
     } finally {
-      setChecking(false);
+      if (request === statusRequest.current) setChecking(false);
     }
   }, []);
 
   const runExclusive = useCallback(async (label, task, refreshAfter = true) => {
     if (busyRef.current) return { ok: false, error: t('status.busy') };
+    const session = sdSession.current;
     busyRef.current = true;
     stopPreview();
     setBusyLabel(label);
@@ -178,17 +202,14 @@ function MobileAppShell() {
       busyRef.current = false;
       setBusyLabel('');
       setProgress(null);
-      if (refreshAfter) {
-        setChecking(true);
-        try {
-          const next = await invokeNative('status', { requestPermission: false });
-          if (next && !next.busy) setDevice(next);
-        } finally {
-          setChecking(false);
-        }
+      if (refreshAfter && !session?.signal.aborted) {
+        const refresh = refreshDevice(false);
+        // The wizard must receive the actual result even if the camera
+        // restarts and its follow-up status query never returns.
+        if (!session) await refresh;
       }
     }
-  }, [stopPreview, t]);
+  }, [stopPreview, t, refreshDevice]);
 
   const sdSetRam = useCallback(enable => runExclusive(
     enable ? t('fw.lumRamEnablingLabel') : t('fw.lumRamRestoringLabel'),
@@ -197,17 +218,17 @@ function MobileAppShell() {
 
   const sdStage = useCallback(({ action }) => runExclusive(
     t('fw.lumStagingLabel'),
-    () => invokeNative('stageFlashUnlock', { action, cinema: false, profile: 'luminol' }),
+    () => invokeNative('stageFlashUnlock', { action, cinema: false, profile: 'luminol' }, sdSession.current?.signal),
   ), [runExclusive, t]);
 
   const sdVerify = useCallback(({ action }) => runExclusive(
     t('fw.lumVerifyingLabel'),
-    () => invokeNative('verifyFlashUnlock', { action, cinema: false, profile: 'luminol' }),
+    () => invokeNative('verifyFlashUnlock', { action, cinema: false, profile: 'luminol' }, sdSession.current?.signal),
   ), [runExclusive, t]);
 
   const sdCancel = useCallback(() => runExclusive(
     t('fw.lumCancellingLabel'),
-    () => invokeNative('cancelFlashUnlock'),
+    () => invokeNative('cancelFlashUnlock', {}, sdSession.current?.signal),
   ), [runExclusive, t]);
 
   const copySdPackage = useCallback(async (files, cardMethod) => {
@@ -232,6 +253,11 @@ function MobileAppShell() {
       }
     };
     const onUsb = event => {
+      if (event.detail?.reason === 'detached' && sdSession.current) {
+        statusRequest.current++;
+        setDevice({ connected: false, mode: 'none' });
+        setChecking(false);
+      }
       if (event.detail?.reason === 'detached' || event.detail?.reason === 'attached') {
         setPendingFlashCommit(null);
       }
@@ -422,6 +448,11 @@ function MobileAppShell() {
           ? t('status.needService')
           : t('status.disconnected');
 
+  const cameraPreview = useRef(null);
+  useEffect(() => {
+    if (!page && !modelPickerOpen && cameraPreview.current) return observeCameraMotion(cameraPreview.current);
+  }, [page, modelPickerOpen]);
+
   return <ConfigProvider theme={{ token: { borderRadius: 12 } }}>
     <main className="mobile-shell">
       <header className={'mobile-bar' + (page ? ' mobile-bar--tool' : '')}>
@@ -464,7 +495,7 @@ function MobileAppShell() {
 
         {/* 首页 */}
         {!page && <nav aria-label={t('nav.tools')} className="home-grid">
-          <div className="hero-card" onPointerDown={tiltCameraPreview} onPointerMove={tiltCameraPreview} onPointerLeave={resetCameraPreview}
+          <div ref={cameraPreview} className="hero-card" onPointerDown={tiltCameraPreview} onPointerMove={tiltCameraPreview} onPointerLeave={resetCameraPreview}
             onPointerCancel={resetCameraPreview} onPointerUp={event => { if (event.pointerType !== 'mouse') resetCameraPreview(event); }}>
             <div className="hero-card__copy">
               <button
@@ -720,8 +751,9 @@ function MobileAppShell() {
         {page === 'sdext' && <SdExtensionWizard
           device={device}
           checking={checking}
-          busy={isBusy}
+          busy={!!busyLabel}
           onClose={goBack}
+          onLeaveUnconfirmed={leaveSdUnconfirmed}
           onOpenConnect={() => openTool('camera')}
           onRefresh={refreshDevice}
           onSetRam={sdSetRam}

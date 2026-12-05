@@ -1,9 +1,12 @@
 package tools.lumix.mobile;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.net.Uri;
+import android.view.Display;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -28,9 +31,14 @@ final class MobileView extends WebView {
     }
 
     private ValueCallback<Uri[]> picker;
+    private final HomeCameraMotion motion;
+    private boolean motionInFlight;
+    private boolean resumed;
+    private boolean destroyed;
 
     MobileView(Activity activity, RpcHandler rpcHandler) {
         super(activity);
+        motion = new HomeCameraMotion(HomeCameraMotion.sensors(activity), this::emitPose);
         setBackgroundColor(activity.getColor(R.color.lumix_surface));
         getSettings().setJavaScriptEnabled(true);
         getSettings().setDomStorageEnabled(true);
@@ -39,6 +47,10 @@ final class MobileView extends WebView {
         WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(activity)).build();
         setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                motion.setRequested(false);
+                motionInFlight = false;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return assets.shouldInterceptRequest(request.getUrl());
             }
@@ -66,6 +78,17 @@ final class MobileView extends WebView {
         });
         addJavascriptInterface(new Object() {
             @JavascriptInterface
+            public boolean setCameraMotionEnabled(boolean enabled) {
+                if (!motion.supported()) return false;
+                // The bridge runs off the UI thread. Keep subscription changes on the main thread.
+                return post(() -> {
+                    if (destroyed) return;
+                    setMotionForeground(resumed);
+                    motion.setRequested(enabled);
+                });
+            }
+
+            @JavascriptInterface
             public void invoke(String requestId, String method, String payloadJson) {
                 rpcHandler.onInvoke(requestId, method, payloadJson);
             }
@@ -76,6 +99,32 @@ final class MobileView extends WebView {
             }
         }, "LumixAndroid");
         loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    }
+
+    void setMotionForeground(boolean foreground) {
+        resumed = foreground;
+        boolean active = motion.isActive();
+        motion.setForeground(foreground && ValueAnimator.areAnimatorsEnabled());
+        if (active && !motion.isActive()) {
+            evaluateJavascript(motionEvent("{reset:true}"), null);
+        }
+    }
+
+    private static String motionEvent(String fields) {
+        return "window.dispatchEvent(new CustomEvent('lumix-camera-motion',{detail:" + fields + "}))";
+    }
+
+    private void emitPose(long session, float x, float y, float z, float w) {
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            setMotionForeground(resumed);
+            return;
+        }
+        Display display = getDisplay();
+        if (motionInFlight || display == null) return;
+        motionInFlight = true;
+        String detail = "{session:" + session + ",rotation:" + (90 * display.getRotation()) +
+                ",x:" + x + ",y:" + y + ",z:" + z + ",w:" + w + "}";
+        evaluateJavascript(motionEvent(detail), unused -> motionInFlight = false);
     }
 
     void finishPicker(int result, Intent data) {
@@ -99,6 +148,8 @@ final class MobileView extends WebView {
     }
 
     @Override public void destroy() {
+        destroyed = true;
+        motion.setRequested(false);
         finishPicker(Activity.RESULT_CANCELED, null);
         super.destroy();
     }

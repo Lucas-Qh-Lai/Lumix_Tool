@@ -14,6 +14,46 @@ import './FirmwareUpdate.css';
 
 const { Text, Paragraph } = Typography;
 
+// Keep the verified steps on screen after the user follows the USB instruction.
+// A new connection or operation invalidates those steps.
+function useLuminolCompletion(connected, sessionKey, operating) {
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (connected) setResult(null);
+  }, [connected, sessionKey]);
+  useEffect(() => {
+    if (operating) setResult(null);
+  }, [operating]);
+  return [operating ? null : result, setResult];
+}
+
+export function LuminolCompletion({ action, mobile }) {
+  const { t } = useI18n();
+  const title = action === 'install' ? t('fw.lumDoneInstallTitle') : t('fw.lumDoneUninstallTitle');
+  const steps = <ol style={{ margin: '6px 0 0', paddingInlineStart: '1.4em' }}>
+    {action === 'install' && <li>{t('fw.lumDoneInstallDesc')}</li>}
+    <li>{action === 'install' ? t('fw.lumSeatCard') : t('wiz.s3.disconnect')}</li>
+    <li><strong>{t('wiz.s3.batteryTitle')}</strong></li>
+    {action === 'install'
+      ? <li>{t('fw.lumFirstStart')} {t('wiz.s4.step3')} {t('wiz.s4.step4')}</li>
+      : <li>{t('wiz.s4.uninstallStep3')}</li>}
+  </ol>;
+  if (!mobile) return <Alert id="fwLuminolDoneAlert" type="warning" showIcon
+    style={{ marginBottom: 14 }} title={title} description={steps} />;
+  return <div id="fwLuminolDoneAlert" className="notice-bar is-warn" role="alert" style={{ marginTop: 10 }}>
+    <WarningOutlined />
+    <div className="notice-copy"><strong>{title}</strong>{steps}</div>
+  </div>;
+}
+
+function LuminolUninstallNotice() {
+  const { t } = useI18n();
+  return <div role="alert" style={{ marginBlock: 8 }}>
+    <strong>{t('wiz.s3.restartWarning')}</strong>
+    <div>{t('wiz.s3.wait')}</div>
+  </div>;
+}
+
 const CHECK_STATUS_META = {
   pass: { color: 'success', label: 'PASS', icon: <CheckCircleOutlined /> },
   info: { color: 'processing', label: 'INFO', icon: <InfoCircleOutlined /> },
@@ -128,7 +168,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
   const [lumModal, setLumModal] = useState(null); // null | 'install' | 'uninstall'
   const [lumAck, setLumAck] = useState(false);
   const [lumPendingCommit, setLumPendingCommit] = useState(null); // null | { action: 'install' | 'uninstall' }
-  const [lumFreshResult, setLumFreshResult] = useState(null); // null | { action: 'install' | 'uninstall' }
+  const [lumFreshResult, setLumFreshResult] = useLuminolCompletion(connected, cameraInfo?.deviceSessionKey, !!busy);
   const [lumRamFreshResult, setLumRamFreshResult] = useState(null); // null | { enable: boolean }
   const [lumError, setLumError] = useState('');
 
@@ -140,6 +180,8 @@ function DesktopFirmwareUpdate({ device, navigate }) {
   const hasOpenGatePerm = pb2State === 'installed_standard' || pb2State === 'installed_cinema' || pb2State === 'upgrade';
   const lumIsStaged = !!lumPendingCommit || !!unlock?.flashStaged;
   const lumStagedAction = lumPendingCommit?.action || (permanentLuminol ? 'uninstall' : 'install');
+  const showLumCompletion = lumFreshResult && !lumIsStaged && !lumModal;
+  const showLumRamGuide = !lumFreshResult && !lumIsStaged && !busy && !lumModal;
 
   useEffect(() => {
     if (connected) return;
@@ -329,7 +371,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
         label: t('fw.lumVerifyingLabel'),
         execute: () => api.verifyFlashUnlock({ action, cinema: false, profile: 'luminol' }),
       });
-      if (result?.ok && result?.verified) {
+      if (result?.ok === true && result?.verified === true) {
         setLumPendingCommit(null);
         setLumFreshResult({ action });
       } else {
@@ -809,7 +851,8 @@ function DesktopFirmwareUpdate({ device, navigate }) {
         onCopySd={(files, cardMethod) => api.copySdPackage({ files, cardMethod })}
         onVerifySd={(files, cardMethod) => api.verifySdPackage({ files, cardMethod })} />}
 
-      {!connected && <Alert
+      {!connected && showLumCompletion && <LuminolCompletion action={lumFreshResult.action} />}
+      {!connected && !showLumCompletion && <Alert
         type="info"
         showIcon
         title={t('fw.notConnectedTitle')}
@@ -835,7 +878,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
           </Flex>
           <Paragraph type="secondary" style={{ marginTop: 0, marginBottom: 12 }}>{t('fw.lumRamDesc')}</Paragraph>
 
-          {ramLuminolState === 'active' && <Alert
+          {showLumRamGuide && ramLuminolState === 'active' && <Alert
             type="success"
             showIcon
             style={{ marginBottom: 12 }}
@@ -843,7 +886,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
             description={t('fw.lumRamActiveDesc')}
           />}
 
-          {(lumRamFreshResult || ramLuminolState === 'staged') && ramLuminolState !== 'active' && <Alert
+          {showLumRamGuide && (lumRamFreshResult || ramLuminolState === 'staged') && ramLuminolState !== 'active' && <Alert
             id="fwLuminolRamDoneAlert"
             type="success"
             showIcon
@@ -900,7 +943,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
             title={t('fw.lumReplaceWarn')}
           />}
 
-          {pb2Supported && permanentLuminol && !lumIsStaged && <Alert
+          {pb2Supported && permanentLuminol && !lumIsStaged && !lumFreshResult && !busy && !lumModal && <Alert
             type="success"
             showIcon
             style={{ marginBottom: 14 }}
@@ -908,14 +951,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
             description={t('fw.lumInstalledBannerDesc')}
           />}
 
-          {lumFreshResult && !lumIsStaged && <Alert
-            id="fwLuminolDoneAlert"
-            type="success"
-            showIcon
-            style={{ marginBottom: 14 }}
-            title={lumFreshResult.action === 'install' ? t('fw.lumDoneInstallTitle') : t('fw.lumDoneUninstallTitle')}
-            description={lumFreshResult.action === 'install' ? t('fw.lumDoneInstallDesc') : t('fw.lumDoneUninstallDesc')}
-          />}
+          {showLumCompletion && <LuminolCompletion action={lumFreshResult.action} />}
 
           {lumIsStaged && <Alert
             id="fwLuminolStagedAlert"
@@ -924,8 +960,9 @@ function DesktopFirmwareUpdate({ device, navigate }) {
             style={{ marginBottom: 14 }}
             title={t('fw.lumCommitTitle')}
             description={<>
+              {lumStagedAction === 'uninstall' && <LuminolUninstallNotice />}
               <div><strong>{t('og.flashCommitPath')}</strong></div>
-              <div style={{ marginTop: 4 }}>{t('fw.lumCommitDesc')}</div>
+              {lumStagedAction !== 'uninstall' && <div style={{ marginTop: 4 }}>{t('fw.lumCommitDesc')}</div>}
             </>}
           />}
 
@@ -991,6 +1028,7 @@ function DesktopFirmwareUpdate({ device, navigate }) {
         onCancel={() => { setLumModal(null); setLumAck(false); }}
         onOk={() => runLuminolStage(lumModal)}
       >
+        {lumModal === 'uninstall' && <LuminolUninstallNotice />}
         <ul className="fw-notes" style={{ marginBottom: 14 }}>
           <li>{t('fw.lumRisk1')}</li>
           <li>{t('fw.lumRisk2')}</li>
@@ -1042,7 +1080,6 @@ function MobileFirmwareUpdate({
   const [lumConfirmAction, setLumConfirmAction] = useState(null); // null | 'install' | 'uninstall'
   const [lumAck, setLumAck] = useState(false);
   const [localPendingCommit, setLocalPendingCommit] = useState(null);
-  const [lumFreshResult, setLumFreshResult] = useState(null);
   const [lumRamFreshResult, setLumRamFreshResult] = useState(null);
   const [lumError, setLumError] = useState('');
 
@@ -1057,6 +1094,7 @@ function MobileFirmwareUpdate({
   const unlock = deviceState?.unlock;
   const connected = !!deviceState?.connected && !deviceState?.error;
   const deviceSessionKey = deviceState?.deviceSessionKey || (deviceState?.mock ? 'mock' : null);
+  const [lumFreshResult, setLumFreshResult] = useLuminolCompletion(connected, deviceSessionKey, !!busy);
   const supported = !!bypass?.supported;
   const safetyGates = formatGates(bypass, t, 'safety');
   const hasSafetyBlocking = safetyGates.length > 0;
@@ -1082,6 +1120,8 @@ function MobileFirmwareUpdate({
   const lumIsStaged = (!!pendingCommit && (!pendingCommit.profile || pendingCommit.profile === 'luminol'))
     || !!unlock?.flashStaged;
   const lumStagedAction = pendingCommit?.action || (permanentLuminol ? 'uninstall' : 'install');
+  const showLumCompletion = lumFreshResult && !lumIsStaged && !lumConfirmAction;
+  const showLumRamGuide = !lumFreshResult && !lumIsStaged && !busy && !lumConfirmAction;
 
   useEffect(() => {
     if (connected) return;
@@ -1246,7 +1286,7 @@ function MobileFirmwareUpdate({
     setLumError('');
     try {
       const res = await onVerifyFlash({ action, cinema: false, profile: 'luminol' });
-      if (res?.ok && res?.verified) {
+      if (res?.ok === true && res?.verified === true) {
         setPendingCommit(null);
         setLumFreshResult({ action });
       } else {
@@ -1638,7 +1678,8 @@ function MobileFirmwareUpdate({
 
       <p className="m-subcopy">{t('fw.lumDesc')}</p>
 
-      {!connected && <button
+      {!connected && showLumCompletion && <LuminolCompletion action={lumFreshResult.action} mobile />}
+      {!connected && !showLumCompletion && <button
         type="button"
         className="ghost-btn"
         style={{ marginTop: 12 }}
@@ -1662,7 +1703,7 @@ function MobileFirmwareUpdate({
           </div>
           <p className="m-subcopy">{t('fw.lumRamDesc')}</p>
 
-          {ramLuminolState === 'active' && <div className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
+          {showLumRamGuide && ramLuminolState === 'active' && <div className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
             <CheckCircleFilled />
             <div className="notice-copy">
               <strong>{t('fw.lumRamActiveTitle')}</strong>
@@ -1670,7 +1711,7 @@ function MobileFirmwareUpdate({
             </div>
           </div>}
 
-          {(lumRamFreshResult || ramLuminolState === 'staged') && ramLuminolState !== 'active' && <div id="fwLuminolRamDoneAlert" className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
+          {showLumRamGuide && (lumRamFreshResult || ramLuminolState === 'staged') && ramLuminolState !== 'active' && <div id="fwLuminolRamDoneAlert" className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
             <CheckCircleFilled />
             <div className="notice-copy">
               <strong>{lumRamFreshResult && !lumRamFreshResult.enable ? t('fw.lumRamDoneDisableTitle') : t('fw.lumRamDoneEnableTitle')}</strong>
@@ -1718,7 +1759,7 @@ function MobileFirmwareUpdate({
             <span>{t('fw.lumReplaceWarn')}</span>
           </div>}
 
-          {pb2Supported && permanentLuminol && !lumIsStaged && <div className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
+          {pb2Supported && permanentLuminol && !lumIsStaged && !lumFreshResult && !busy && !lumConfirmAction && <div className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
             <CheckCircleFilled />
             <div className="notice-copy">
               <strong>{t('fw.lumInstalledBannerTitle')}</strong>
@@ -1726,19 +1767,15 @@ function MobileFirmwareUpdate({
             </div>
           </div>}
 
-          {lumFreshResult && !lumIsStaged && <div id="fwLuminolDoneAlert" className="notice-bar is-ok" role="status" style={{ marginTop: 10 }}>
-            <CheckCircleFilled />
-            <div className="notice-copy">
-              <strong>{lumFreshResult.action === 'install' ? t('fw.lumDoneInstallTitle') : t('fw.lumDoneUninstallTitle')}</strong>
-              <span>{lumFreshResult.action === 'install' ? t('fw.lumDoneInstallDesc') : t('fw.lumDoneUninstallDesc')}</span>
-            </div>
-          </div>}
+          {showLumCompletion && <LuminolCompletion action={lumFreshResult.action} mobile />}
 
           {lumIsStaged && <div id="fwLuminolStagedAlert" className="notice-bar is-warn" role="status" style={{ marginTop: 10 }}>
             <WarningOutlined />
             <div className="notice-copy">
               <strong>{t('fw.lumCommitTitle')}</strong>
-              <span>{t('og.flashCommitPath')} · {t('fw.lumCommitDesc')}</span>
+              {lumStagedAction === 'uninstall' && <LuminolUninstallNotice />}
+              <span>{t('og.flashCommitPath')}</span>
+              {lumStagedAction !== 'uninstall' && <span>{t('fw.lumCommitDesc')}</span>}
             </div>
           </div>}
 
@@ -1780,6 +1817,7 @@ function MobileFirmwareUpdate({
               </button>
             </> : lumConfirmAction ? <div className="confirm-bar" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
               <strong>{lumConfirmAction === 'uninstall' ? t('fw.lumModalUninstallTitle') : t('fw.lumModalInstallTitle')}</strong>
+              {lumConfirmAction === 'uninstall' && <LuminolUninstallNotice />}
               <label className="m-check-row" style={{ margin: 0 }}>
                 <input type="checkbox" checked={lumAck} onChange={e => setLumAck(e.target.checked)} />
                 <span>{lumConfirmAction === 'uninstall' ? t('fw.lumAckUninstall') : t('fw.lumAckInstall')}</span>

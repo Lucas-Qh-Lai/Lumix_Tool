@@ -565,7 +565,7 @@ test('FirmwareUpdate UI renders warning, steps, offline verifier, safety gates, 
     }],
   });
   try {
-    const { default: FirmwareUpdate } = await server.ssrLoadModule('/src/tools/firmware/FirmwareUpdate.jsx');
+    const { default: FirmwareUpdate, LuminolCompletion } = await server.ssrLoadModule('/src/tools/firmware/FirmwareUpdate.jsx');
     const makeBypass = extra => ({
       supported: true, firmware: 'MC801 2.9', switchOn: false, codeState: 'stock',
       verifyBypassed: false, menuCodeUnlocked: false, btnState: 2, menuUnlocked: false,
@@ -654,6 +654,25 @@ test('FirmwareUpdate UI renders warning, steps, offline verifier, safety gates, 
     }));
     assert.ok(lumStagedHtml.includes('id="btnVerifyLuminolPb2"'));
     assert.ok(lumStagedHtml.includes('id="btnCancelLuminolPb2"'));
+
+    for (const mobile of [false, true]) {
+      const device = base(makeBypass({}), {
+        unlock: { supported: true, pb2State: 'installed_luminol', flashStaged: true, ramLuminolState: 'staged' },
+      });
+      const staged = renderToStaticMarkup(React.createElement(FirmwareUpdate, { mobile, device, deviceState: device.device }));
+      assert.match(staged, /MENU.*录制质量.*黑屏.*重启/);
+      assert.match(staged, /保持供电/);
+      assert.doesNotMatch(staged, /id="fwLuminol(?:Ram)?DoneAlert"/);
+      for (const action of ['install', 'uninstall']) {
+        const guide = renderToStaticMarkup(React.createElement(LuminolCompletion, { mobile, action }));
+        assert.match(guide, /校验通过.*断开 USB.*关闭相机.*<strong>取下电池.*5 秒.*装回<\/strong>.*开机.*在线手册/);
+        if (action === 'install') {
+          assert.match(guide, /准备 SD 卡.*S5_DK.BIN.*安全弹出.*系统确认.*断开 USB.*装回相机.*取下电池.*5 秒.*开机.*首次使用/);
+        } else {
+          assert.doesNotMatch(guide, /SD 卡|安全弹出|S5_DK.BIN|首次使用/);
+        }
+      }
+    }
 
     const mobileLumHtml = renderToStaticMarkup(React.createElement(FirmwareUpdate, {
       mobile: true,

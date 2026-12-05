@@ -3,6 +3,61 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { readFile } = require('node:fs/promises');
 
+test('persistent install orders card preparation, safe ejection, battery removal and first use', async () => {
+  const { createServer } = await import('vite');
+  const { createElement } = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const server = await createServer({ root: path.resolve(__dirname, '..'), server: { middlewareMode: true, hmr: false } });
+  try {
+    const { BodyVerificationStep, BatteryStep, verifiedPage } = await server.ssrLoadModule('/src/tools/sdext/SdExtensionWizard.jsx');
+    const { MESSAGES } = await server.ssrLoadModule('/src/i18n.jsx');
+    const pages = (mode, sdResult, persistent = true) => [4, 5, 6].map(step => verifiedPage({ step, mode, sdResult, persistent }));
+    for (const method of ['reader', 'pcstorage']) {
+      for (const action of ['copy', 'verify']) {
+        assert.deepEqual(pages('install', { action, method }), ['eject', 'battery', 'firstUse']);
+        assert.deepEqual(pages('install', { action, method }, false), [null, null, null]);
+      }
+    }
+    for (const result of [undefined, { action: 'previous' }]) {
+      assert.deepEqual(pages('install', result), ['prepare', 'battery', 'firstUse']);
+      assert.deepEqual(pages('uninstall', result), ['battery', 'restore', null]);
+    }
+    for (const lang of ['zh', 'en', 'ja']) {
+      const t = key => { assert.ok(MESSAGES[lang][key], lang + ' ' + key); return MESSAGES[lang][key]; };
+      const text = name => t('wiz.s3.' + name);
+      const render = props => renderToStaticMarkup(createElement(BodyVerificationStep, { t, connected: true, ...props }));
+      const battery = props => renderToStaticMarkup(createElement(BatteryStep, { t, ...props }));
+      for (const key of ['ejectWait', 'ejected']) assert.ok(text(key));
+      const previous = battery({ mode: 'install', previous: true });
+      assert.ok(previous.includes(text('ejectIfMounted')));
+      assert.ok(previous.includes(text('insertCard')));
+      const deferred = battery({ mode: 'install', deferred: true });
+      assert.ok(deferred.includes(text('ejectIfMounted')));
+      assert.ok(!deferred.includes(text('insertCard')));
+      assert.ok(battery({ mode: 'install', reader: true }).includes(text('insertCard')));
+      for (const mode of ['install', 'uninstall']) {
+        const guide = render({ mode });
+        assert.equal(guide.includes(text('restartWarning')), mode === 'uninstall');
+        assert.equal(guide.includes(text('wait')), mode === 'uninstall');
+        assert.ok(!guide.includes(text('batteryTitle')));
+        const done = battery({ mode });
+        assert.match(text('batteryTitle'), /5/);
+        assert.ok(done.includes(text('batteryTitle') + '</h2>'));
+        assert.ok(done.includes(['disconnect', 'removeBattery', 'reinsert'].map(name => '<li>' + text(name) + '</li>').join('')));
+        assert.ok(done.includes(text('restarted')));
+        assert.ok(!done.includes(text('restartWarning')));
+        for (const props of [{ connected: false }, { error: 'USB' }, { result: { ok: true } }, { result: { ok: false, verified: true } }]) {
+          const unresolved = render({ mode, ...props });
+          for (const name of ['unconfirmed', 'reconnect', 'verify', 'leaveUnconfirmed']) assert.ok(unresolved.includes(text(name)));
+          for (const name of ['batteryTitle', 'restarted', 'verifiedTitle']) assert.ok(!unresolved.includes(text(name)));
+        }
+      }
+    }
+  } finally {
+    await server.close();
+  }
+});
+
 test('SD wizard distinguishes writing from read-only checks against the bundled package', async t => {
   const root = path.resolve(__dirname, '..');
   const { createServer } = await import('vite');

@@ -1643,6 +1643,16 @@ public final class CameraActivity extends Activity {
         });
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        web.setMotionForeground(true);
+    }
+
+    @Override protected void onPause() {
+        web.setMotionForeground(false);
+        super.onPause();
+    }
+
     @Override protected void onDestroy() {
         if (permissionLatch != null) permissionLatch.countDown();
         try { unregisterReceiver(receiver); } catch (Exception ignored) {}
