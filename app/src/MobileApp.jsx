@@ -2,11 +2,11 @@ import { useAudioPreview } from './hooks/useAudioPreview';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfigProvider, theme } from 'antd';
 import {
-  ArrowLeftOutlined, BgColorsOutlined, CheckCircleFilled, CloudSyncOutlined, CloudUploadOutlined,
-  DatabaseOutlined, DownOutlined, DownloadOutlined, EditOutlined, ExpandOutlined, FolderOpenOutlined,
-  GithubOutlined, GlobalOutlined, LockOutlined, PauseOutlined, PlayCircleOutlined, QuestionCircleOutlined,
+  ArrowLeftOutlined, BgColorsOutlined, CameraOutlined, CheckCircleFilled, UploadOutlined,
+  DatabaseOutlined, DownOutlined, DownloadOutlined, EditOutlined, ExpandOutlined, ExportOutlined, FolderOpenOutlined,
+  GithubOutlined, GlobalOutlined, LockOutlined, PauseOutlined, PlayCircleOutlined,
   ReloadOutlined, RightOutlined, SafetyCertificateOutlined, ScanOutlined, SettingOutlined,
-  SoundOutlined, StarOutlined, ThunderboltOutlined, UndoOutlined, UsbOutlined, WarningOutlined,
+  SoundOutlined, UndoOutlined, UsbOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import OpenGate from './tools/OpenGate';
 import LutDirect from './tools/lut/LutDirect';
@@ -58,7 +58,7 @@ function MobileAppShell() {
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const modelPickerOpenRef = useRef(false);
   modelPickerOpenRef.current = modelPickerOpen;
-  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.6';
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.7';
   const writeLabel = t('status.busy');
   const keepAwakeHint = t('mobile.audio.keepAwake');
   const restartHint = t('mobile.audio.restartHint');
@@ -77,11 +77,11 @@ function MobileAppShell() {
   };
 
   const [page, setPage] = useState(() => previewNav?.page ?? ((typeof history !== 'undefined' ? history.state?.tool : null) || null));
-  const [homeHelp, setHomeHelp] = useState(null);
   const [lutSession, setLutSession] = useState(page === 'lut' ? 1 : 0);
   const [lutPending, setLutPending] = useState(false);
   const lutBack = useRef(null);
   const sdBack = useRef(null);
+  const restoreBack = useRef(null);
   const returnFocus = useRef(null);
   useEffect(() => {
     const restorePage = () => {
@@ -109,6 +109,7 @@ function MobileAppShell() {
         setModelPickerOpen(false);
         return true;
       }
+      if (pageRef.current === 'restore' && restoreBack.current) { restoreBack.current(); return true; }
       if (pageRef.current === 'sdext' && sdBack.current) { sdBack.current(); return true; }
       if (pageRef.current) {
         goBack();
@@ -125,7 +126,7 @@ function MobileAppShell() {
     if (tool === 'lut') setLutSession(current => current + 1);
     try {
       history.replaceState({ ...history.state, returnFocus: document.activeElement?.id || (!page && 'tool-' + tool) }, '');
-      history.pushState({ tool, appEntry: true }, '', '#' + tool);
+      history.pushState({ tool, from: page, appEntry: true }, '', '#' + tool);
     } catch {}
     setPage(tool);
   }
@@ -390,13 +391,15 @@ function MobileAppShell() {
   const allRows = orderedCatalog.map(item => ({ ...item, ...entryByIndex.get(item.index) }));
 
   const cameraConnected = !!device?.connected && !device.error;
-  let cameraHint = t('mobile.home.cameraSub');
+  let cameraHint = t('mobile.home.firmwareHint');
   if (checking) cameraHint = t('status.checking');
   else if (cameraConnected && device.verified) cameraHint = t('mobile.home.fwLabel') + (device.unlock?.unlocked ? t('mobile.home.unlocked6k') : '');
   else if (cameraConnected && device.body_version) cameraHint = t('mobile.camera.fwBad', { ver: device.body_version });
   else if (cameraConnected) cameraHint = t('nav.connection');
   else if (device?.mode === 'ptp') cameraHint = t('status.needService');
   else if (device?.error) cameraHint = t('status.error');
+
+  const returnPageTitle = pages[globalThis.history?.state?.from] || t('nav.tools');
 
   const pct = progress && progress.total > 0
     ? Math.min(100, Math.max(0, Math.round((progress.done / progress.total) * 100)))
@@ -417,26 +420,30 @@ function MobileAppShell() {
     token: { colorPrimary: '#2563eb', colorFillAlter: '#f8fafc', borderRadius: 12 },
   }}>
     <main className="mobile-shell">
-      <header className="mobile-bar">
+      <header className={'mobile-bar' + (page ? ' mobile-bar--tool' : '')}>
         {page && <button className="back-key" aria-label={t('nav.back')} disabled={page === 'lut' && lutPending} onClick={goBack}><ArrowLeftOutlined /></button>}
-        <div className="wordmark"><span className="brand-tile" aria-hidden="true"><i /></span>Lumix<span>Tool</span></div>
+        {page
+          ? <h1 id="mobile-page-heading" className="mobile-title" ref={heading} tabIndex={-1}>{pages[page]}</h1>
+          : <div className="wordmark"><CameraOutlined aria-hidden="true" />Lumix<span>Tool</span></div>}
         <div className="mobile-bar__right">
           <button
             type="button"
             id="headerDevicePill"
             className={'status-pill' + (device?.connected ? ' is-connected' : device?.mode === 'ptp' ? ' is-warn' : '')}
+            title={pillText}
             disabled={isBusy || page === 'camera'}
             onClick={() => openTool('camera')}
           >
             <i aria-hidden="true" />
-            <span>{pillText}</span>
+            {page && <UsbOutlined className="status-pill__usb" aria-hidden="true" />}
+            <span className="status-pill__text">{pillText}</span>
           </button>
           <button
             type="button"
             id="headerSettingsBtn"
             className={'icon-pill' + (page === 'settings' ? ' is-active' : '')}
             aria-label={t('nav.settings')}
-            disabled={isBusy}
+            disabled={isBusy || page === 'settings'}
             onClick={() => openTool('settings')}
           >
             <SettingOutlined />
@@ -445,7 +452,6 @@ function MobileAppShell() {
       </header>
 
       <div className="mobile-content">
-        {page && <h1 id="mobile-page-heading" className="mobile-title" ref={heading} tabIndex="-1">{pages[page]}</h1>}
 
         {device?.mock && <div className="mock-strip" role="status">
           <span>{t('mobile.mockStrip')}</span>
@@ -454,48 +460,45 @@ function MobileAppShell() {
 
         {/* 首页 */}
         {!page && <nav aria-label={t('nav.tools')} className="home-grid">
-          <div className="hero-card">
-            <button
-              id="tool-camera"
-              type="button"
-              className="hero-card__hit"
-              aria-label={cameraConnected ? t('mobile.home.cameraConnected') : t('mobile.home.cameraConnect')}
-              onClick={() => openTool('camera')}
-            />
+          <div className="hero-card" onPointerDown={tiltCameraPreview} onPointerMove={tiltCameraPreview} onPointerLeave={resetCameraPreview}
+            onPointerCancel={resetCameraPreview} onPointerUp={event => { if (event.pointerType !== 'mouse') resetCameraPreview(event); }}>
             <div className="hero-card__copy">
               <button
                 id="btnCameraModelSwitcher"
                 type="button"
-                className={'hero-tag hero-tag--btn' + (cameraConnected ? ' is-live' : '')}
-                style={cameraConnected ? { background: '#2563eb', borderColor: '#2563eb', color: '#ffffff' } : undefined}
+                className="hero-model"
                 aria-label={t('model.switchAria')}
                 aria-haspopup="dialog"
                 aria-expanded={modelPickerOpen}
                 disabled={isBusy}
                 onClick={() => setModelPickerOpen(true)}
               >
-                <span>{cameraConnected ? t('mobile.home.cameraReadyModel', { model: cameraModel.displayName }) : cameraModel.displayName}</span>
-                <DownOutlined className="hero-tag__caret" aria-hidden="true" />
+                <span>{cameraModel.displayName}</span>
+                <DownOutlined aria-hidden="true" />
               </button>
-              <strong>{cameraConnected ? t('mobile.home.cameraConnected') : t('mobile.home.cameraConnect')}</strong>
-              <small>{cameraHint}</small>
+              <p>{cameraHint}</p>
+              <button type="button" id="tool-camera" className="hero-action" onClick={() => openTool('camera')}>
+                <UsbOutlined />{t(cameraConnected ? 'mobile.home.deviceDetails' : 'mobile.home.cameraConnect')}
+              </button>
             </div>
-            <div className="hero-card__visual" aria-hidden="true" style={{ backgroundImage: `url(${cameraModel.frontImage})` }} />
+            <div className="hero-card__visual" aria-hidden="true">
+              <div className="camera-floor-shadow" />
+              <div className="camera-preview">
+                <img src={cameraModel.frontImage} alt="" draggable={false} />
+                <i className="camera-lens-glint" />
+              </div>
+            </div>
           </div>
 
           <section className="home-section" aria-labelledby="homeSafeTitle">
             <header className="home-section__head">
-              <h2 id="homeSafeTitle">{t('mobile.home.safeTitle')}</h2>
-              <button type="button" className="m-help-btn" aria-label={t('mobile.home.safeTitle')} onClick={() => setHomeHelp('safe')}>
-                <QuestionCircleOutlined />
-              </button>
+              <h2 id="homeSafeTitle">{t('mobile.home.shooting')}</h2>
             </header>
             <div className="menu-card">
               {cameraModel.mobileTools.includes('lut') && <MenuEntry
                 id="lut"
                 icon={<BgColorsOutlined />}
                 title={t('mobile.home.lutTitle')}
-                subtitle={t('mobile.home.lutSub')}
                 badge={device?.lut?.enabled ? t('mobile.home.lutBadge') : null}
                 openTool={openTool}
               />}
@@ -503,7 +506,6 @@ function MobileAppShell() {
                 id="formats"
                 icon={<ExpandOutlined />}
                 title={t('mobile.home.formatsTitle')}
-                subtitle={t('mobile.home.formatsSub')}
                 badge={device?.unlock?.unlocked ? t('mobile.home.formatsBadge') : null}
                 openTool={openTool}
               />}
@@ -511,7 +513,6 @@ function MobileAppShell() {
                 id="audio"
                 icon={<SoundOutlined />}
                 title={t('mobile.home.audioTitle')}
-                subtitle={t('mobile.home.audioSub')}
                 badge={live.length ? t('mobile.home.audioBadge', { count: live.length }) : null}
                 openTool={openTool}
               />}
@@ -519,30 +520,27 @@ function MobileAppShell() {
           </section>
 
           <section className="home-section" aria-labelledby="homeRiskTitle">
-            <header className="home-section__head home-section__head--risk">
-              <h2 id="homeRiskTitle">{t('mobile.home.riskTitle')}</h2>
-              <button type="button" className="m-help-btn" aria-label={t('mobile.home.riskTitle')} onClick={() => setHomeHelp('risk')}>
-                <QuestionCircleOutlined />
-              </button>
+            <header className="home-section__head">
+              <h2 id="homeRiskTitle">{t('mobile.home.maintenance')}</h2>
             </header>
             <div className="menu-card">
               <MenuEntry
                 id="sdext"
-                icon={<ThunderboltOutlined />}
+                icon={<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+                  <path d="M6 3h9l4 4v14H5V4zM8 4v5m3-5v5m3-5v5" />
+                </svg>}
                 title={t('mobile.home.sdextTitle')}
-                subtitle={t('mobile.home.sdextSub')}
                 badge={device?.unlock?.permanentLuminol
                   ? t('mobile.home.sdextOn')
                   : device?.unlock?.ramLuminolState === 'active'
                     ? t('mobile.home.sdextRunning')
-                    : t('mobile.home.sdextBadge')}
+                    : null}
                 openTool={openTool}
               />
               {cameraModel.mobileTools.includes('firmware') && <MenuEntry
                 id="firmware"
                 icon={<SafetyCertificateOutlined />}
                 title={t('mobile.home.firmwareTitle')}
-                subtitle={t('mobile.home.firmwareSub')}
                 badge={device?.updateBypass?.readyToFlash ? t('mobile.home.firmwareBadge') : null}
                 openTool={openTool}
               />}
@@ -550,51 +548,25 @@ function MobileAppShell() {
                 id="memory"
                 icon={<DatabaseOutlined />}
                 title={t('mobile.home.calTitle')}
-                subtitle={t('mobile.home.calSub')}
                 openTool={openTool}
               />}
               <MenuEntry
                 id="restore"
                 icon={<UndoOutlined />}
                 title={t('mobile.home.restoreTitle')}
-                subtitle={t('mobile.home.restoreSub')}
                 openTool={openTool}
               />
             </div>
           </section>
 
-          <div className="menu-card">
-            <button id="btnSupportAuthor" type="button" className="menu-item" onClick={handleSupportAuthor}>
-              <span className="menu-icon is-star" aria-hidden="true"><StarOutlined /></span>
-              <span className="menu-copy">
-                <span className="menu-copy__top">
-                  <strong>{t('support.title')}</strong>
-                  <em className="menu-badge is-star">{t('support.badge')}</em>
-                </span>
-                <small>{t('support.subtitle')}</small>
-              </span>
-              <RightOutlined className="menu-arrow" aria-hidden="true" />
-            </button>
-          </div>
-
+          <button id="btnSupportAuthor" type="button" className="home-repo" onClick={handleSupportAuthor}>
+            <GithubOutlined />{t('support.btn')}<ExportOutlined />
+          </button>
           {linkError && <div role="alert" className="notice-bar is-error">
             <WarningOutlined />
             <span>{linkError}</span>
           </div>}
         </nav>}
-
-        {homeHelp && <div className="m-help-overlay" role="dialog" aria-modal="true" onClick={() => setHomeHelp(null)}>
-          <div className="m-help-sheet" onClick={event => event.stopPropagation()}>
-            <div className="m-help-sheet__head">
-              <strong>{homeHelp === 'safe' ? t('mobile.home.safeTitle') : t('mobile.home.riskTitle')}</strong>
-              <button type="button" className="m-help-close" aria-label={t('lut.done')} onClick={() => setHomeHelp(null)}>
-                <ArrowLeftOutlined style={{ transform: 'rotate(90deg)' }} />
-              </button>
-            </div>
-            <p className="m-help-body">{homeHelp === 'safe' ? t('mobile.home.safeHelp') : t('mobile.home.riskHelp')}</p>
-            <button type="button" className="primary-btn" style={{ marginTop: 16 }} onClick={() => setHomeHelp(null)}>{t('wiz.gotIt')}</button>
-          </div>
-        </div>}
 
         {/* 连接相机页 */}
         {page === 'camera' && <section className="stack">
@@ -612,10 +584,6 @@ function MobileAppShell() {
               <div><span>{t('mobile.camera.unlock6k')}</span><strong>{device.unlock?.unlocked ? t('mobile.camera.unlocked') : t('mobile.camera.locked')}</strong></div>
               <div><span>{t('mobile.camera.customSound')}</span><strong>{live.length ? t('mobile.camera.customCount', { count: live.length }) : t('mobile.camera.stockSound')}</strong></div>
             </div>
-            <div className="btn-row" style={{ marginTop: 14 }}>
-              <button type="button" className="ghost-btn" onClick={() => openTool('formats')}>{t('mobile.camera.goUnlock')}</button>
-              <button type="button" className="ghost-btn" onClick={() => openTool('audio')}>{t('mobile.camera.goAudio')}</button>
-            </div>
           </div>}
 
           {device?.error && !device?.connected && device?.mode !== 'ptp' && <div className="notice-bar is-error">
@@ -623,7 +591,10 @@ function MobileAppShell() {
             <span>{device.error}</span>
           </div>}
 
-          <button id="btnConnectCamera" className="primary-btn" disabled={isBusy} onClick={() => refreshDevice(true)}>
+          {device?.connected && <button type="button" className="primary-btn" disabled={isBusy} onClick={goBack}>
+            {t('mobile.camera.backTo', { tool: returnPageTitle })}
+          </button>}
+          <button id="btnConnectCamera" className={device?.connected ? 'ghost-btn' : 'primary-btn'} disabled={isBusy} onClick={() => refreshDevice(true)}>
             {checking ? <ReloadOutlined spin /> : <UsbOutlined />}
             {checking ? t('mobile.camera.connecting') : device?.connected ? t('mobile.camera.refresh') : t('mobile.camera.connect')}
           </button>
@@ -761,6 +732,7 @@ function MobileAppShell() {
 
         {/* 恢复原厂 · 全屏引导 */}
         {page === 'restore' && <FactoryRestoreWizard
+          backHandlerRef={restoreBack}
           onClose={goBack}
           onPickFirmware={() => invokeNative('pickFirmware')}
           onVerifyFirmware={opts => invokeNative('verifyFirmware', opts)}
@@ -788,41 +760,19 @@ function MobileAppShell() {
                 </button>
               ))}
             </div>
-            <p className="settings-hint">{t('settings.langDesc')}</p>
           </div>
-
           <div className="white-card">
-            <div className="card-head">
-              <strong><CloudSyncOutlined style={{ marginRight: 6 }} />{t('settings.otaTitle')}</strong>
-              <span className="muted-pill">{t('settings.otaTag')}</span>
-            </div>
-            <p className="settings-hint" style={{ marginTop: 0 }}>{t('settings.otaDesc', { version: appVersion })}</p>
-            <button id="btnMobileOta" type="button" className="ghost-btn" disabled style={{ marginTop: 10 }}>
-              <CloudSyncOutlined />{t('settings.otaBtn')}
-            </button>
-          </div>
-
-          <div className="white-card">
-            <div className="card-head">
-              <strong><StarOutlined style={{ marginRight: 6, color: '#d97706' }} />{t('support.title')}</strong>
-              <em className="menu-badge is-star">GitHub Star</em>
-            </div>
-            <p className="settings-hint" style={{ marginTop: 0 }}>{t('support.desc')}</p>
-            <button id="btnMobileSettingsStar" type="button" className="primary-btn" style={{ marginTop: 10 }} onClick={handleSupportAuthor}>
-              <GithubOutlined />{t('support.btn')}
-            </button>
-            {linkError && <p className="inline-err">{linkError}</p>}
-          </div>
-
-          <div className="white-card">
-            <div className="card-head">
-              <strong>{t('settings.aboutTitle')}</strong>
-            </div>
+            <div className="card-head"><strong>{t('settings.aboutTitle')}</strong></div>
             <div className="kv-list">
               <div><span>{t('settings.versionLabel')}</span><strong>v{appVersion}</strong></div>
               <div><span>{t('settings.supportCamera')}</span><strong>DC-S5 (v2.9)</strong></div>
               <div><span>{t('settings.runMode')}</span><strong>{t('settings.runModeAndroid')}</strong></div>
+              <div><span>{t('settings.otaTitle')}</span><strong>{t('settings.otaTag')}</strong></div>
             </div>
+            <button id="btnMobileSettingsStar" type="button" className="settings-repo" onClick={handleSupportAuthor}>
+              <GithubOutlined />{t('support.btn')}<ExportOutlined />
+            </button>
+            {linkError && <p className="inline-err">{linkError}</p>}
           </div>
         </section>}
 
@@ -1059,7 +1009,7 @@ function MobileAppShell() {
               disabled={isBusy || firmwareBlocked || !audio || !activeIndices.length || (plan && !plan.ok && !plan.needsScan)}
               onClick={handleApplySounds}
             >
-              <CloudUploadOutlined />
+              <UploadOutlined />
               {!audio
                 ? t('mobile.audio.pickFirst')
                 : slotTab === 'common'
@@ -1101,7 +1051,23 @@ function MobileAppShell() {
   </ConfigProvider>;
 }
 
-function MenuEntry({ id, icon, title, subtitle, badge, openTool }) {
+function tiltCameraPreview(event) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const card = event.currentTarget;
+  const rect = card.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width - 0.5;
+  const y = (event.clientY - rect.top) / rect.height - 0.5;
+  card.style.setProperty('--camera-yaw', `${x * 12}deg`);
+  card.style.setProperty('--camera-pitch', `${y * -9}deg`);
+  card.style.setProperty('--lens-offset', `${x * 9}px`);
+}
+
+function resetCameraPreview(event) {
+  const style = event.currentTarget.style;
+  for (const prop of ['--camera-yaw', '--camera-pitch', '--lens-offset']) style.removeProperty(prop);
+}
+
+function MenuEntry({ id, icon, title, badge, openTool }) {
   return <button id={'tool-' + id} className="menu-item" onClick={() => openTool(id)}>
     <span className="menu-icon" aria-hidden="true">{icon}</span>
     <span className="menu-copy">
@@ -1109,7 +1075,6 @@ function MenuEntry({ id, icon, title, subtitle, badge, openTool }) {
         <strong>{title}</strong>
         {badge && <em className="menu-badge">{badge}</em>}
       </span>
-      <small>{subtitle}</small>
     </span>
     <RightOutlined className="menu-arrow" aria-hidden="true" />
   </button>;

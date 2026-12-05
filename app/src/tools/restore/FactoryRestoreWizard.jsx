@@ -1,10 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  CheckCircleFilled, CloudDownloadOutlined, FileProtectOutlined, LoadingOutlined,
+  CheckCircleFilled, CopyOutlined, FolderOpenOutlined, LoadingOutlined,
   SafetyCertificateOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import Wizard, { Modal, ResultBar } from '../../components/wizard/Wizard';
-import { ArtRestore, ArtRestoreSd } from '../../components/wizard/Illustrations';
 import { useI18n } from '../../i18n';
 
 export default function FactoryRestoreWizard({
@@ -13,6 +12,7 @@ export default function FactoryRestoreWizard({
   onVerifyFirmware,
   onCopyFirmwareToSd,
   initialStep = 1,
+  backHandlerRef,
 }) {
   const { t, lang } = useI18n();
   const [step, setStep] = useState(initialStep);
@@ -25,22 +25,22 @@ export default function FactoryRestoreWizard({
   const [copiedUpd, setCopiedUpd] = useState(null);
   const [copyError, setCopyError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
-  const [manualReady, setManualReady] = useState(false);
+  const [method, setMethod] = useState('menu');
 
   const safe = !!verifyResult?.safe;
   const sha256 = verifyResult?.file?.sha256 || '';
-  const canNext = manualReady || !!(copiedBin?.ok || copiedUpd?.ok);
+  const canNext = !!(copiedBin?.ok || copiedUpd?.ok);
 
   async function pick() {
     if (!onPickFirmware || verifying) return;
-    setVerifyError('');
-    setVerifyResult(null);
-    setCopiedBin(null);
-    setCopiedUpd(null);
     try {
       const result = await onPickFirmware();
       if (!result || result.canceled) return;
       if (!result.ok || !result.uri) { setVerifyError(result.error || t('wiz.failed')); return; }
+      setCopiedBin(null);
+      setCopiedUpd(null);
+      setVerifyResult(null);
+      setCopyError('');
       setPicked(result);
       await verify(result);
     } catch (error) {
@@ -94,38 +94,58 @@ export default function FactoryRestoreWizard({
     }
   }
 
+  function back() {
+    if (helpOpen) { setHelpOpen(false); return; }
+    if (verifying || copying) return;
+    if (step === 2) setStep(1);
+    else onClose?.();
+  }
+  useEffect(() => {
+    if (!backHandlerRef) return;
+    backHandlerRef.current = back;
+    return () => { backHandlerRef.current = null; };
+  });
+
+  const help = helpOpen && <Modal title={t(step === 1 ? 'wiz.r1.helpTitle' : 'wiz.r2.helpTitle')}
+    primary={t('wiz.gotIt')} onPrimary={() => setHelpOpen(false)} onSecondary={() => setHelpOpen(false)}>
+    <p>{t('wiz.r2.helpIntro')}</p>
+    <ul className="wiz-list">
+      <li><i>1</i>{t('wiz.r2.help1')}</li><li><i>2</i>{t('wiz.r2.help2')}</li><li><i>3</i>{t('wiz.r2.help3')}</li>
+    </ul>
+  </Modal>;
   if (step === 2) {
     return <>
       <Wizard
         title={t('wiz.restore.title')}
-        subtitle={t('wiz.restore.subtitle')}
         step={2}
         total={2}
-        onClose={onClose}
+        onClose={back} backLabel={t('wiz.prev')}
         onHelp={() => setHelpOpen(true)}
         helpLabel={t('wiz.r2.helpTitle')}
         footer={<button type="button" className="wiz-primary" onClick={onClose}><CheckCircleFilled />{t('wiz.finish')}</button>}
       >
-        <div className="wiz-hero"><ArtRestore /></div>
         <h2 className="wiz-step-title">{t('wiz.r2.title')}</h2>
         <p className="wiz-step-desc">{t('wiz.r2.desc')}</p>
-        <div className="wiz-card">
-          <div className="wiz-card__head"><strong>{t('wiz.r2.m1Title')}</strong><span className="wiz-chip is-ok">{t('wiz.r2.m1Tag')}</span></div>
+        <div className="card-method" role="group" aria-label={t('wiz.r2.title')}>
+          <button type="button" aria-pressed={method === 'menu'} onClick={() => setMethod('menu')}>{t('wiz.r2.m1Tag')}</button>
+          <button type="button" aria-pressed={method === 'recovery'} onClick={() => setMethod('recovery')}>{t('wiz.r2.m2Tag')}</button>
+        </div>
+        {method === 'menu' ? <div className="wiz-card">
+          <strong>{t('wiz.r2.m1Title')}</strong>
           <ul className="wiz-list">
             <li><i>1</i>{t('wiz.r2.m1s1')}</li>
             <li><i>2</i>{t('wiz.r2.m1s2')}</li>
             <li><i>3</i>{t('wiz.r2.m1s3')}</li>
           </ul>
-        </div>
-        <div className="wiz-card">
-          <div className="wiz-card__head"><strong>{t('wiz.r2.m2Title')}</strong><span className="wiz-chip is-warn">{t('wiz.r2.m2Tag')}</span></div>
+        </div> : <div className="wiz-card">
+          <strong>{t('wiz.r2.m2Title')}</strong>
           <ul className="wiz-list">
             <li><i>1</i>{t('wiz.r2.m2s1')}</li>
             <li><i>2</i>{t('wiz.r2.m2s2')}</li>
             <li><i>3</i>{t('wiz.r2.m2s3')}</li>
             <li><i>4</i>{t('wiz.r2.m2s4')}</li>
           </ul>
-        </div>
+        </div>}
         <div className="wiz-card">
           <div className="wiz-card__head"><strong>{t('wiz.r2.notesTitle')}</strong><WarningOutlined style={{ color: '#ea580c' }} /></div>
           <ul className="wiz-list">
@@ -135,42 +155,42 @@ export default function FactoryRestoreWizard({
           </ul>
         </div>
       </Wizard>
-      {helpOpen && <Modal title={t('wiz.r2.helpTitle')} primary={t('wiz.gotIt')} onPrimary={() => setHelpOpen(false)} onSecondary={() => setHelpOpen(false)}>
-        <p>{t('wiz.r2.helpIntro')}</p>
-        <ul className="wiz-list">
-          <li><i>1</i>{t('wiz.r2.help1')}</li>
-          <li><i>2</i>{t('wiz.r2.help2')}</li>
-          <li><i>3</i>{t('wiz.r2.help3')}</li>
-        </ul>
-      </Modal>}
+      {help}
     </>;
   }
 
-  return <Wizard
+  return <><Wizard
     title={t('wiz.restore.title')}
-    subtitle={t('wiz.restore.subtitle')}
     step={1}
     total={2}
-    onClose={onClose}
+    onClose={back} backLabel={t('wiz.close')} navigation="close" backDisabled={verifying || !!copying}
     onHelp={() => setHelpOpen(true)}
     helpLabel={t('wiz.r1.helpTitle')}
     footer={<>
-      <button type="button" className="wiz-primary" disabled={!canNext} onClick={() => setStep(2)}>{t('wiz.next')}</button>
-      {!canNext && <button type="button" className="wiz-link" onClick={() => setManualReady(true)}>{t('wiz.r1.manualReady')}</button>}
+      {!safe && <button type="button" className="wiz-primary" disabled={verifying} onClick={pick}>
+        {verifying ? <LoadingOutlined spin /> : <FolderOpenOutlined />}{t(verifying ? 'wiz.r1.verifying' : picked ? 'wiz.r1.repick' : 'wiz.r1.pick')}
+      </button>}
+      {canNext && <button type="button" className="wiz-primary" disabled={!!copying}
+        onClick={() => { setMethod(copiedBin?.ok ? 'menu' : 'recovery'); setStep(2); }}>{t('wiz.next')}</button>}
+      {!picked && <button type="button" className="wiz-link" disabled={verifying || !!copying} onClick={() => setStep(2)}>{t('wiz.r1.manualReady')}</button>}
     </>}
   >
-    <div className="wiz-hero"><ArtRestoreSd /></div>
     <h2 className="wiz-step-title">{t('wiz.r1.title')}</h2>
     <p className="wiz-step-desc">{t('wiz.r1.desc')}</p>
+    {!picked && <div className="wiz-card">
+      <strong>{t('wiz.r1.copyTag')}</strong>
+      <div className="wiz-kv">
+        <div><span>{t('wiz.r2.m1Tag')}</span><strong>{t('wiz.r1.copyBinLabel')}</strong></div>
+        <div><span>{t('wiz.r2.m2Tag')}</span><strong>MC801.upd</strong></div>
+      </div>
+      <p className="wiz-tip">{t('wiz.r1.sdHint')}</p>
+    </div>}
 
-    <div className="wiz-card">
+    {(picked || verifyError) && <div className="wiz-card">
       <div className="wiz-card__head">
         <strong>{t('wiz.r1.pickTitle')}</strong>
         {safe && <span className="wiz-chip is-ok">{t('wiz.r1.verified')}</span>}
       </div>
-      {!picked && <button type="button" className="wiz-secondary" style={{ marginTop: 10 }} disabled={verifying} onClick={pick}>
-        {verifying ? <LoadingOutlined spin /> : <FileProtectOutlined />}{verifying ? t('wiz.r1.verifying') : t('wiz.r1.pick')}
-      </button>}
       {picked && <div className="wiz-kv">
         <div><span>{t('wiz.r1.fileLabel')}</span><strong>{verifyResult?.file?.name || picked.name || '-'}</strong></div>
         <div><span>{t('wiz.r1.sizeLabel')}</span><strong>{fmtSize(verifyResult?.file?.size || picked.size)}</strong></div>
@@ -179,34 +199,33 @@ export default function FactoryRestoreWizard({
       {verifying && <div className="wiz-tip"><LoadingOutlined spin />{t('wiz.r1.verifying')}</div>}
       {verifyError && <ResultBar tone="error" title={t('wiz.failed')} icon={<WarningOutlined />}>{verifyError}</ResultBar>}
       {verifyResult && !safe && <ResultBar tone="error" title={t('wiz.r1.unsafeTitle')} icon={<WarningOutlined />}>{t('wiz.r1.unsafeDesc')}</ResultBar>}
-      {picked && !safe && !verifying && <button type="button" className="wiz-link" onClick={pick}>{t('wiz.r1.repick')}</button>}
-    </div>
+    </div>}
 
     {safe && <div className="wiz-card">
       <div className="wiz-card__head"><strong>{t('wiz.r1.copyTitle')}</strong><span className="wiz-chip">{t('wiz.r1.copyTag')}</span></div>
       <p className="wiz-step-desc" style={{ marginTop: 6 }}>{t('wiz.r1.copyDesc')}</p>
       <div className="wiz-kv">
         <div>
-          <span>{t('wiz.r1.copyBinLabel')}</span>
+          <span>{t('wiz.r2.m1Title')}</span>
           {copiedBin?.ok
             ? <span className="wiz-chip is-ok"><CheckCircleFilled /> {t('wiz.r1.copied')}</span>
-            : <button type="button" className="wiz-secondary" style={{ minHeight: 34, width: 'auto', padding: '0 12px', fontSize: 12.5 }} disabled={!!copying} onClick={() => copy('bin')}>
-                {copying === 'bin' ? <LoadingOutlined spin /> : <CloudDownloadOutlined />}{t('wiz.r1.copy')}
+            : <button type="button" className="wiz-secondary wiz-copy-file" disabled={!!copying} onClick={() => copy('bin')}>
+                {copying === 'bin' ? <LoadingOutlined spin /> : <CopyOutlined />}{t('wiz.r1.copyFile', { file: '.bin' })}
               </button>}
         </div>
         <div>
-          <span>{t('wiz.r1.copyUpdLabel')}</span>
+          <span>{t('wiz.r2.m2Title')}</span>
           {copiedUpd?.ok
             ? <span className="wiz-chip is-ok"><CheckCircleFilled /> {t('wiz.r1.copied')}</span>
-            : <button type="button" className="wiz-secondary" style={{ minHeight: 34, width: 'auto', padding: '0 12px', fontSize: 12.5 }} disabled={!!copying} onClick={() => copy('upd')}>
-                {copying === 'upd' ? <LoadingOutlined spin /> : <CloudDownloadOutlined />}{t('wiz.r1.copy')}
+            : <button type="button" className="wiz-secondary wiz-copy-file" disabled={!!copying} onClick={() => copy('upd')}>
+                {copying === 'upd' ? <LoadingOutlined spin /> : <CopyOutlined />}{t('wiz.r1.copyFile', { file: 'MC801.upd' })}
               </button>}
         </div>
       </div>
       {copyError && <ResultBar tone="error" title={t('wiz.failed')} icon={<WarningOutlined />}>{copyError}</ResultBar>}
       <div className="wiz-tip"><SafetyCertificateOutlined />{t('wiz.r1.sdHint')}</div>
     </div>}
-  </Wizard>;
+  </Wizard>{help}</>;
 }
 
 function fmtSize(bytes) {

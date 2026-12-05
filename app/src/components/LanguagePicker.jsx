@@ -1,29 +1,25 @@
-import { GlobalOutlined } from '@ant-design/icons';
+import { useEffect, useRef } from 'react';
+import { RightOutlined } from '@ant-design/icons';
 import { LANGUAGES, useI18n } from '../i18n';
+import './LanguagePicker.css';
 
 export default function LanguagePicker() {
   const { needsLanguageChoice, setLang } = useI18n();
-  if (!needsLanguageChoice) return null;
+  const dialog = useRef(null);
 
-  return <div className="lang-overlay" role="dialog" aria-modal="true" aria-labelledby="langPickerTitle">
-    <div className="lang-dialog">
-      <div className="lang-dialog__icon" aria-hidden="true"><GlobalOutlined /></div>
-      <h2 id="langPickerTitle">选择语言 / Language / 言語</h2>
-      <p>可在设置中随时更改 · Change anytime in Settings · 設定から変更可能</p>
-      <div className="lang-dialog__list">
-        {LANGUAGES.map(item => (
-          <button
-            key={item.code}
-            type="button"
-            data-lang={item.code}
-            className="lang-choice-btn"
-            onClick={() => setLang(item.code)}
-          >
-            <strong>{item.label}</strong>
-            <span>{item.code.toUpperCase()}</span>
-          </button>
-        ))}
-      </div>
+  useEffect(() => {
+    if (needsLanguageChoice && !dialog.current.open) dialog.current.showModal();
+  }, [needsLanguageChoice]);
+
+  if (!needsLanguageChoice) return null;
+  return <dialog ref={dialog} className="language-picker" aria-labelledby="langPickerTitle" closedby="none"
+    onCancel={event => event.preventDefault()}>
+    <h2 id="langPickerTitle">选择语言 / Language / 言語</h2>
+    <div className="language-options">
+      {LANGUAGES.map(item => <button key={item.code} type="button" lang={item.code}
+        data-lang={item.code} onClick={() => setLang(item.code)}>
+        {item.label}<RightOutlined aria-hidden="true" />
+      </button>)}
     </div>
-  </div>;
+  </dialog>;
 }

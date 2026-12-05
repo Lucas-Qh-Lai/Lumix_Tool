@@ -23,6 +23,7 @@ export default function OpenGate({
   mobile = false,
   active = true,
   device = null,
+  navigate = device?.navigate,
   deviceState = null,
   busy = false,
   progress = null,
@@ -46,7 +47,6 @@ export default function OpenGate({
   const ramCinema = !!(unlock?.ramCinema ?? (unlock?.cinemaMode && !permanentInstalled));
   const pb2State = unlock?.pb2State || 'stock';
   const pb2Supported = unlock?.pb2Supported !== false && pb2State !== 'unknown';
-  const unlocked = !!(unlock?.unlocked || ramUnlocked || permanentInstalled);
 
   const feed = mobile ? progress : device?.progress;
   const externalBusy = mobile
@@ -98,7 +98,7 @@ export default function OpenGate({
 
   function connect() {
     if (mobile) onOpenConnect?.();
-    else device?.navigate?.('connection');
+    else navigate?.('connection');
   }
 
   function switchInstallMode(nextMode) {
@@ -538,17 +538,9 @@ export default function OpenGate({
         )}
       </section>
 
-      {/* Two Commercial Spec Feature Cards (matching LutDirect 2-column grid) */}
+      {/* Recording specifications */}
       <div className="og-spec-grid">
         <article className="og-spec-card">
-          <div className="og-spec-art is-frames" aria-hidden="true">
-            <div className={'og-frame-32' + (unlocked ? ' is-armed' : '')}>
-              <span>6K · 3:2</span>
-              <div className="og-frame-169">
-                <span>5.9K · 16:9</span>
-              </div>
-            </div>
-          </div>
           <div className="og-spec-body">
             <h3>{t('og.openName')} / {t('og.wideName')}</h3>
             <p>5952 × 3968 (23.98p) · 5888 × 3312 (23.98p / 29.97p / PAL 25p)</p>
@@ -557,15 +549,6 @@ export default function OpenGate({
         </article>
 
         <article className="og-spec-card">
-          <div className="og-spec-art is-hud" aria-hidden="true">
-            <div className="og-hud-screen">
-              <span className="og-hud-chip is-live">HDMI LIVE</span>
-              <span className="og-hud-chip">∞ REC</span>
-              <span className={'og-hud-chip' + ((cinemaMode || ramCinema || permanentCinema) ? ' is-accent' : '')}>
-                V-LOG 0%
-              </span>
-            </div>
-          </div>
           <div className="og-spec-body">
             <h3>{t('og.hdmiLabel')}</h3>
             <p>{t('og.hdmiVal')}</p>
@@ -574,15 +557,18 @@ export default function OpenGate({
         </article>
       </div>
 
-      {/* Quiet single-line hardware telemetry */}
+      {/* Device diagnostics */}
       {connected && supported && (
-        <div className="og-telemetry">
-          <span>DC-S5 FW 2.9</span>
-          <span>{t('og.anchorsLabel')} {unlock?.verifiedAnchors || 0}/{unlock?.totalAnchors || 47}</span>
-          <span>RAM {unlock?.unlockedWords || 0}/{unlock?.totalPatches || 11}</span>
-          <span>Cinema {unlock?.cinemaWords || 0}/{unlock?.totalCinemaPatches || 12}</span>
-          <span>Flash {pb2Label(pb2State, t)}</span>
-        </div>
+        <details className="og-device-details">
+          <summary>{t('og.deviceDetails')}</summary>
+          <div className="og-telemetry">
+            <span>DC-S5 FW 2.9</span>
+            <span>{t('og.anchorsLabel')} {unlock?.verifiedAnchors || 0}/{unlock?.totalAnchors || 47}</span>
+            <span>RAM {unlock?.unlockedWords || 0}/{unlock?.totalPatches || 11}</span>
+            <span>Cinema {unlock?.cinemaWords || 0}/{unlock?.totalCinemaPatches || 12}</span>
+            <span>Flash {pb2Label(pb2State, t)}</span>
+          </div>
+        </details>
       )}
 
       {/* Dedicated High-Risk Flash Warning Modal (styled like LutDirect dialog) */}

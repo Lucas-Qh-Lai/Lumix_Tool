@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Modal } from 'antd';
 import {
   ArrowLeftOutlined, ArrowRightOutlined, BookOutlined, CheckOutlined, DownOutlined,
-  LoadingOutlined, PoweroffOutlined, SettingOutlined, UsbOutlined, WarningOutlined,
+  ImportOutlined, LoadingOutlined, UndoOutlined, SettingOutlined, UsbOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { useI18n } from '../../i18n';
 import cameraPhoto from '../../assets/camera/dc-s5-front.webp';
@@ -169,7 +169,7 @@ export default function LutDirect({
               {!connected && <button id="lutConnectBtn" type="button" className="lut-btn is-light" onClick={connect}><UsbOutlined />{t('nav.connection')}</button>}
               {canActivate && <>
                 <button id="btnEnableLut" type="button" className="lut-btn is-light" disabled={locked || !!action} onClick={() => apply(true)}>
-                  {action === 'activate' ? <LoadingOutlined spin /> : <PoweroffOutlined />}{t(action === 'activate' ? 'lut.enabling' : enabled ? 'lut.updateBtn' : 'lut.enableBtn')}
+                  {action === 'activate' ? <LoadingOutlined spin /> : null}{t(action === 'activate' ? 'lut.enabling' : enabled ? 'lut.updateBtn' : 'lut.enableBtn')}
                 </button>
                 <button type="button" className="lut-settings-toggle" disabled={!!action} aria-expanded={settingsOpen} aria-controls="lut-settings" onClick={() => setSettingsOpen(!settingsOpen)}>
                   <SettingOutlined />{t('lut.settings')}<DownOutlined className={settingsOpen ? 'is-open' : ''} />
@@ -198,22 +198,20 @@ export default function LutDirect({
       </section>
       <div className="lut-entry-grid">
         <button type="button" id="lut-transfer-entry" className="lut-entry" disabled={isBlocked} onClick={e => openView({ page: 'transfer' }, e.currentTarget)}>
-          <div className="lut-entry-art is-transfer" aria-hidden="true">
-            <div className="lut-palette"><i /><i /><i /><i /><i /><i /><i /><i /></div>
-          </div>
-          <div className="lut-entry-body"><div className="lut-entry-title"><h3>{t('lut.transferTitle')}</h3></div>
-            <p>{t('lut.transferIntro')}</p><span className="lut-entry-link">{t('lut.pickLut')}<ArrowRightOutlined /></span></div>
+          <ImportOutlined className="lut-entry-symbol" aria-hidden="true" />
+          <span className="lut-entry-body">
+            <strong>{t('lut.transferTitle')}</strong>
+            <span>{t('lut.transferIntro')}</span>
+          </span>
+          <ArrowRightOutlined aria-hidden="true" />
         </button>
         <button type="button" id="lut-guide-entry" className="lut-entry" disabled={isBlocked} onClick={e => openGuide('card', e.currentTarget)}>
-          <div className="lut-entry-art is-guide" aria-hidden="true">
-            <div className="lut-menu-thumb">
-              <span className="lut-menu-thumb__heading">V-Log</span>
-              <span className="lut-menu-thumb__selection">LUT<ArrowRightOutlined /></span>
-              <i /><i />
-            </div>
-          </div>
-          <div className="lut-entry-body"><div className="lut-entry-title"><h3>{t('lut.guideTitle')}</h3></div>
-            <p>{t('lut.guideIntro')}</p><span className="lut-entry-link">{t('lut.openGuide')}<ArrowRightOutlined /></span></div>
+          <BookOutlined className="lut-entry-symbol" aria-hidden="true" />
+          <span className="lut-entry-body">
+            <strong>{t('lut.guideTitle')}</strong>
+            <span>{t('lut.guideIntro')}</span>
+          </span>
+          <ArrowRightOutlined aria-hidden="true" />
         </button>
       </div>
     </> : !mobile && <div className="lut-detail-head">
@@ -225,11 +223,11 @@ export default function LutDirect({
         onUpload={upload} onSave={mobile ? onSaveVlt : device?.api?.saveVlt}
         onConnect={connect} onGuide={openGuide} onPendingChange={setTransferPending} />
     </div>}
-    {view.page === 'guide' && <LutGuide initialRoute={view.route} />}
+    {view.page === 'guide' && <LutGuide initialRoute={view.route} onDone={back} />}
 
     <Modal open={active && dialog.open} centered width={420} footer={null} onCancel={closeDialog} afterClose={refocusAfterDialog}
       title={<>
-        <span aria-hidden="true" className={'lut-dialog-icon' + (dialog.kind === 'restore' ? ' is-restore' : '')}>{dialog.kind === 'restore' ? <PoweroffOutlined /> : <CheckOutlined />}</span>
+        <span aria-hidden="true" className={'lut-dialog-icon' + (dialog.kind === 'restore' ? ' is-restore' : '')}>{dialog.kind === 'restore' ? <UndoOutlined /> : <CheckOutlined />}</span>
         <span className="lut-dialog-title">{t(dialog.kind === 'restore' ? 'lut.restoreConfirmTitle' : 'lut.success')}</span>
       </>} closable={false} className="lut-dialog" destroyOnHidden>
       <p>{t(dialog.kind === 'restore' ? 'lut.restoreConfirmDesc' : 'lut.successHint')}</p>

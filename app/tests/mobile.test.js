@@ -118,7 +118,7 @@ test('mobileApi encodes PCM, scans uncached memory, allocates slots, and renders
     assert.match(homeHtml, /id="tool-firmware"/);
     assert.match(homeHtml, /机身校准备份/);
     assert.match(homeHtml, /id="tool-memory"/);
-    assert.match(homeHtml, /给作者赞赏/);
+    assert.match(homeHtml, /前往 GitHub 点亮 Star/);
     assert.match(homeHtml, /id="btnSupportAuthor"/);
 
     const openRes = await mobileApi.openExternal();

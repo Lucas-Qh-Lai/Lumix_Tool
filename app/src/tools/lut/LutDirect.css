@@ -36,7 +36,7 @@
   align-items: center;
   min-height: 214px;
   padding: 26px clamp(20px, 3.5%, 40px);
-  background: linear-gradient(110deg, var(--lut-surface) 12%, var(--lut-accent-soft) 90%);
+  background: var(--lut-surface);
   color: var(--lut-ink);
 }
 .lut-camera-art {
@@ -45,7 +45,6 @@
   inset: 0 0 0 auto;
   width: 40%;
   pointer-events: none;
-  background: radial-gradient(ellipse at 58% 82%, #6692b72b, transparent 70%);
 }
 .lut-camera-art img {
   position: absolute;
@@ -95,50 +94,21 @@
 .lut-live > span { font-size: 13px; }
 .lut-result { display: flex; align-items: center; gap: 9px; margin: 0; padding: 14px 22px; background: var(--lut-success-soft); color: var(--lut-success); overflow-wrap: anywhere; }
 .lut-result.is-error { color: var(--lut-danger); background: var(--lut-danger-soft); }
-.lut-entry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+.lut-entry-grid {
+  display: grid; gap: 0; margin-top: 16px; overflow: hidden;
+  background: var(--lut-surface); border: 1px solid var(--lut-border); border-radius: 12px;
+}
 .lut-studio .lut-entry {
-  display: flex; flex-direction: column; min-width: 0; text-align: start; padding: 0; overflow: hidden;
-  background: var(--lut-surface); border: 1px solid var(--lut-border); border-radius: 14px; color: var(--lut-ink);
-  cursor: pointer; transition: border-color .15s, box-shadow .15s;
+  display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 20px;
+  text-align: start; color: var(--lut-muted); border: 0; background: transparent;
+  cursor: pointer; transition: background .15s;
 }
-.lut-entry:not(:disabled):hover { border-color: var(--lut-accent); box-shadow: 0 4px 14px #1c406012; }
-.lut-entry-art { height: 104px; width: 100%; overflow: hidden; position: relative; }
-.lut-entry-art.is-transfer { background: linear-gradient(110deg, var(--lut-inset), var(--lut-accent-soft)); }
-.lut-palette {
-  display: flex; position: absolute; width: 74%; height: 115%; left: 16%; top: 25%;
-  transform: rotate(-11deg); border: 7px solid #f9fafb; border-radius: 5px;
-  background: #f9fafb; gap: 2px; box-shadow: 0 4px 12px #28394a33;
-}
-.lut-palette i { flex: 1; background: #24444b; }
-.lut-palette i:nth-child(2) { background: #3d7073; }
-.lut-palette i:nth-child(3) { background: #81a59b; }
-.lut-palette i:nth-child(4) { background: #b7c6b1; }
-.lut-palette i:nth-child(5) { background: #f1d9ac; }
-.lut-palette i:nth-child(6) { background: #da9b74; }
-.lut-palette i:nth-child(7) { background: #b96e55; }
-.lut-palette i:nth-child(8) { background: #824e4b; }
-.lut-entry-art.is-guide {
-  display: grid; place-items: center; padding: 6px;
-  background: linear-gradient(110deg, var(--lut-inset), var(--lut-accent-soft));
-}
-.lut-menu-thumb {
-  display: grid; gap: 4px; width: min(66%, 206px); padding: 7px 10px 9px;
-  border: 1px solid #51627b; border-radius: 5px; background: #222d3f;
-}
-.lut-menu-thumb__heading { color: #b9dbff; font: 600 12px/1.3 sans-serif; }
-.lut-menu-thumb__selection {
-  display: flex; align-items: center; justify-content: space-between; gap: 2px;
-  padding: 2px 5px; border-radius: 2px; color: #252616; background: #ffd85a;
-  font: 700 12px/1.35 sans-serif;
-}
-.lut-menu-thumb__selection .anticon { font-size: 10px; }
-.lut-menu-thumb i { height: 5px; border-radius: 1px; background: #63738b; }
-.lut-menu-thumb i:last-child { width: 73%; }
-.lut-entry-body { flex: 1; display: flex; flex-direction: column; padding: 18px 21px; }
-.lut-entry-title { display: flex; align-items: center; gap: 10px; }
-.lut-entry-title h3 { font-size: 19px; line-height: 1.4; font-weight: 650; color: inherit; margin: 0; }
-.lut-entry p { color: var(--lut-muted); font-size: 14px; line-height: 1.65; margin: 7px 0 17px; }
-.lut-entry-link { display: inline-flex; align-items: center; gap: 9px; margin-top: auto; color: var(--lut-accent); font-size: 13px; font-weight: 650; }
+.lut-studio .lut-entry + .lut-entry { border-top: 1px solid var(--lut-border); }
+.lut-entry:not(:disabled):hover { background: var(--lut-inset); }
+.lut-studio .lut-entry:focus-visible { outline-offset: -3px; }
+.lut-entry-symbol { color: var(--lut-accent); font-size: 20px; }
+.lut-entry-body { flex: 1; min-width: 0; display: grid; gap: 3px; font-size: 14px; line-height: 1.5; }
+.lut-entry-body strong { font-size: 16px; font-weight: 650; color: var(--lut-ink); }
 .lut-detail-head { display: flex; gap: 14px; align-items: center; margin: 0 0 15px; }
 .lut-detail-head h2 { font-size: 20px; line-height: 1.4; margin: 0; font-weight: 650; color: var(--lut-ink); }
 .lut-studio .lut-back { display: flex; gap: 6px; align-items: center; min-height: 36px; padding: 5px 10px; border: 1px solid var(--lut-border); border-radius: 7px; color: var(--lut-muted); background: var(--lut-surface); cursor: pointer; font-size: 13px; }
@@ -153,14 +123,7 @@
   .lut-activation__hero { padding: 20px; min-height: 190px; }
   .lut-camera-art { width: 38%; }
   .lut-camera-art img { right: -8%; bottom: 14%; max-width: 115%; }
-  .lut-entry-grid { grid-template-columns: minmax(0,1fr); gap: 12px; margin-top: 12px; }
-  .lut-studio .lut-entry { flex-direction: row-reverse; }
-  .lut-entry-art { align-self: stretch; width: 27%; height: auto; flex-shrink: 0; }
-  .lut-menu-thumb { width: 100%; max-width: 126px; padding: 5px; }
-  .lut-palette { width: 160%; left: 14%; top: 18%; transform: rotate(17deg); }
-  .lut-entry-body { padding: 16px; }
-  .lut-entry-title h3 { font-size: 17px; }
-  .lut-entry p { font-size: 13px; margin: 5px 0 12px; }
+  .lut-studio .lut-entry { padding: 13px 16px; gap: 12px; }
   .lut-settings { padding: 14px 16px; gap: 10px; align-items: start; flex-direction: column; }
   .lut-live { padding: 14px 16px; }
 }

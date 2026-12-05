@@ -1,43 +1,39 @@
 import { useEffect, useState } from 'react';
-import { PauseOutlined, PlayCircleOutlined, RedoOutlined } from '@ant-design/icons';
+import { PauseOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import cameraBack from '../assets/camera/dc-s5-back.webp';
+import { useI18n } from '../i18n';
 
-
-const instructions = [
-  { title: '关闭相机电源', detail: '将电源开关拨到 OFF，机背朝向自己。' },
-  { title: '同时按住回放键和 AF-ON', detail: '回放键上印有方框内的 ▶，在 LVF 键左侧。AF-ON 在机背右上角。' },
-  { title: '保持按住，打开电源', detail: '两键保持按下，把电源开关从 OFF 拨到 ON。' },
-];
-
-// Centers of the two switches relative to the supplied rear-view photograph.
+const instructions = ['f0', 'f1', 'f2'];
 const switches = [
-  { name: '回放 ▶', left: '11.94%', top: '35.86%' },
-  { name: 'AF-ON', left: '77.04%', top: '31.82%' },
+  { key: 'guide.keyPlay', left: '11.94%', top: '35.86%' },
+  { key: 'guide.keyAfon', left: '77.04%', top: '31.82%' },
 ];
 
 export default function CameraButtonGuide({ active, children }) {
+  const { t } = useI18n();
   const [stage, setStage] = useState(0);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(false);
   useEffect(() => {
     if (!active || !playing) return;
     const timer = window.setTimeout(() => {
-      setStage(prev => (prev + 1) % instructions.length);
+      if (stage === instructions.length - 1) setPlaying(false);
+      else setStage(stage + 1);
     }, 2400);
     return () => window.clearTimeout(timer);
   }, [active, playing, stage]);
 
-  const label = playing ? '暂停演示' : '继续演示';
   function togglePlayback() {
-    setPlaying(p => !p);
+    if (!playing && stage === instructions.length - 1) setStage(0);
+    setPlaying(current => !current);
   }
 
   return <section className="camera-instructions" aria-labelledby="camera-gesture-heading">
     <div className="camera-instructions__copy">
-      <h3 id="camera-gesture-heading">按住两个按键，再开机</h3>
+      <h3 id="camera-gesture-heading">{t('desktop.connect.start')}</h3>
       <ol className="camera-instructions__list">
-        {instructions.map((item, index) => <li key={item.title} aria-current={stage === index ? 'step' : undefined}>
-          <strong>{item.title}</strong>
-          <p>{item.detail}</p>
+        {instructions.map((key, index) => <li key={key} aria-current={stage === index ? 'step' : undefined}>
+          <strong>{t('guide.' + key + '.t')}</strong>
+          {index === 0 && <p>{t('guide.f0.d')}</p>}
         </li>)}
       </ol>
       {children}
@@ -45,18 +41,18 @@ export default function CameraButtonGuide({ active, children }) {
     <figure className="camera-instructions__figure" data-stage={stage} data-playing={playing && active}>
       <div className="camera-instructions__surface">
         <div className="camera-instructions__photo">
-          <img src={cameraBack} alt="DC-S5 机背，取景器左侧是回放键，右上角是 AF-ON 键。" width="1080" height="792" />
-          {switches.map(button => <span className="camera-instructions__ring" key={button.name}
-            style={{ left: button.left, top: button.top }} aria-hidden="true"><span>{button.name}</span></span>)}
+          <img src={cameraBack} alt={t('desktop.connect.buttonAlt')} width="1080" height="792" />
+          {switches.map(button => <span className="camera-instructions__ring" key={button.key}
+            style={{ left: button.left, top: button.top }} aria-hidden="true"><span>{t(button.key)}</span></span>)}
         </div>
       </div>
       <figcaption>
-        <span>{stage < 0 ? 'DC-S5 机背' : '演示 · 电源 ' + (stage === 2 ? 'ON' : 'OFF')}</span>
+        <span>{stage === 2 ? 'ON' : 'OFF'}</span>
         <button className="camera-instructions__play" type="button" onClick={togglePlayback}>
-          {playing ? <PauseOutlined /> : <PlayCircleOutlined />}{label}
+          {playing ? <PauseOutlined /> : <PlayCircleOutlined />}
+          {t(playing ? 'desktop.connect.pause' : stage === 1 ? 'desktop.connect.resume' : 'desktop.connect.demo')}
         </button>
       </figcaption>
-      <span className="camera-instructions__sr" role="status">{stage >= 0 && instructions[stage].title}</span>
     </figure>
   </section>;
 }

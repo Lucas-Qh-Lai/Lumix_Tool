@@ -1,7 +1,8 @@
+import { useI18n } from '../../i18n';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, App, Button, Card, Descriptions, Flex, Progress, Result, Slider, Space, Spin, Typography, Upload, theme } from 'antd';
-import { CheckCircleOutlined, CloudUploadOutlined, FileOutlined, FolderOpenOutlined, PauseOutlined, PlayCircleOutlined, PoweroffOutlined, SoundOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Card, Descriptions, Flex, Progress, Slider, Space, Spin, Typography, Upload, theme } from 'antd';
+import { SaveOutlined, UsbOutlined, FileOutlined, FolderOpenOutlined, PauseOutlined, PlayCircleOutlined, SoundOutlined } from '@ant-design/icons';
 import { applyAudioGain, decodeAudio, MAX_GAIN_DB, MAX_SECONDS, MIN_GAIN_DB } from '../focus-sound/audio.mjs';
 import Waveform from '../focus-sound/Waveform';
 
@@ -13,6 +14,7 @@ import { BLOCK, TAIL_BYTES, memoryStats, planAllocation } from '../../../memory.
 const { Text, Paragraph } = Typography;
 
 export default function Sounds({ device, active, navigate }) {
+  const { t } = useI18n();
   const { api, ready, locked, env, progress } = device;
   const { modal, notification } = App.useApp();
   const { token } = theme.useToken();
@@ -89,7 +91,7 @@ export default function Sounds({ device, active, navigate }) {
   }
 
   useEffect(() => {
-    if (active && result) resultCard.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (active && result) resultCard.current?.scrollIntoView({ block: 'center', behavior: 'auto' });
   }, [active, result]);
 
   async function perform(kind, indices = selected) {
@@ -119,11 +121,8 @@ export default function Sounds({ device, active, navigate }) {
       const title = response.ok ? kind === 'apply' ? '写入成功' : '已恢复原厂音效' : kind === 'apply' ? '写入未完成' : '恢复未完成';
       const changed = response.ok || succeeded.length > 0;
       setResult({ ok: response.ok, title, text, changed, rescan: response.rescan || response.error === 'region not free' || response.code === 'insufficient-space' });
-      notification[response.ok ? 'success' : 'error']({ key: 'sound-operation', title,
-        description: changed ? `${text} 用电源键关机再开机，不要拔电池。` : text, duration: 0 });
     } catch (error) {
-      setResult({ ok: false, title: '操作未完成', text: error.message || String(error) });
-      notification.error({ key: 'sound-operation', title: '操作未完成', description: `${error.message || error} 完成后请用电源键热重启，不要拔电池。`, duration: 0 });
+      setResult({ ok: false, title: '操作未完成', text: error.message || String(error), changed: true });
     }
     finally { localLock.current = false; setAction(null); }
   }
@@ -157,14 +156,14 @@ export default function Sounds({ device, active, navigate }) {
     {firmwareBlocked && <Alert id="firmwareBlocked" showIcon type="warning" title={`固件未经验证（机身版本 ${device.device.body_version || '未知'}），已禁用写入和恢复`}
       description={<>音效表地址、暂存区地址都是在松下 DC-S5 v2.9 固件（机身版本 0x0290）上实测确定的。其它固件上这些地址可能存放着别的数据，写入可能导致相机异常，因此只开放查看和内存扫描。{device.device.table_problem ? `音效表检查：${device.device.table_problem}。` : ''}</>} />}
     <div ref={actionCard} className="action-card sound-preparation">
-      <Card className="sound-source-card" title="音频素材" extra={<Text type="secondary">最长 {MAX_SECONDS} 秒</Text>}>
+      <Card className="sound-source-card" title={t('sound.source')} extra={<Text type="secondary">最长 {MAX_SECONDS} 秒</Text>}>
         <Space orientation="vertical" size="large" className="full-width">
           <div id="audioDrop" className={!audio && !loading ? 'drop-empty' : undefined} aria-label="音频文件拖放区域" aria-disabled={disabled}>
             <Upload.Dragger accept=".wav,.mp3,.m4a,.aac,.flac,.ogg,.opus" multiple={false} showUploadList={false} openFileDialogOnClick={false} disabled={disabled} beforeUpload={beforeUpload}>
             {!audio && !loading && <div className="sound-drop-content">
                 <span className="sound-drop-mark" aria-hidden="true"><SoundOutlined /></span>
-                <strong>拖入音频文件</strong>
-                <Button id="pickAudio" icon={<FolderOpenOutlined />} disabled={disabled} loading={picking} onClick={pickAudio}>选择音频文件</Button>
+                <strong>{t('sound.drop')}</strong>
+                <Button id="pickAudio" icon={<FolderOpenOutlined />} disabled={disabled} loading={picking} onClick={pickAudio}>{t('mobile.audio.select')}</Button>
             </div>}
             {loading && <Flex vertical align="center" gap="middle" style={{ padding: '48px 16px' }} role="status"><Spin /><Text>正在解码并转换音频…</Text></Flex>}
             {audio && <Space orientation="vertical" size="middle" className="full-width" style={{ textAlign: 'left' }}>
@@ -197,11 +196,11 @@ export default function Sounds({ device, active, navigate }) {
           </div>}
           <div className="sound-file-details">
             {!audio && <Text type="secondary">WAV / MP3 / M4A / AAC / FLAC / OGG / OPUS · 最大 100 MB</Text>}
-            <Text type="secondary">输出为 44.1 kHz · 单声道 · 16-bit PCM</Text>
+            {audio && <Text type="secondary">44.1 kHz · Mono · 16-bit PCM</Text>}
           </div>
         </Space>
       </Card>
-      <Card className="sound-write-card" title="写入准备" extra={<Button size="small" type="text" onClick={() => tableCard.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>选择音效 ↓</Button>}>
+      <Card className="sound-write-card" title={t('sound.writeSetup')} extra={<Button size="small" type="text" onClick={() => tableCard.current?.scrollIntoView({ block: 'start', behavior: 'auto' })}>选择音效 ↓</Button>}>
         <div className="sound-target"><Text type="secondary">目标音效</Text>
           <strong>{selected.length === 1 ? `#${selected[0]} · ${soundName(selected[0], labels)}` : selected.length ? `已选 ${selected.length} 项` : '尚未选择'}</strong>
         </div>
@@ -220,8 +219,11 @@ export default function Sounds({ device, active, navigate }) {
         </details>
         {plan && !plan.ok && !plan.needsScan && <Alert type="error" showIcon title={plan.error} className="page-notice" />}
         {estimatedSeconds > 120 && <Alert id="timeWarning" className="page-notice" type="warning" showIcon title="预计操作超过 2 分钟" description="若相机开启了定时「自动休眠」，进入睡眠会断开 USB 连接（仅屏幕黑屏不会断联）。请提前关闭自动休眠或轻点相机触摸屏保持唤醒，并保持 USB 与电源连接。" />}
-        <Button id="applyAudio" type="primary" size="large" block icon={<CloudUploadOutlined />} disabled={disabled || firmwareBlocked || !ready || !audio || !selected.length} loading={action === 'apply'} onClick={() => perform('apply')}>写入所选音效（{selected.length} 项）</Button>
-        <Paragraph type="secondary" style={{ margin: '12px 0 0' }}>{action ? '操作中，请保持连接' : device.checking ? '正在检查相机连接' : !ready ? '连接相机后即可写入' : !audio ? '选择音频，开始准备' : !selected.length ? '请在音效表中选择目标' : '准备就绪，写入后需热重启'}</Paragraph>
+        {!device.device.connected && !device.checking
+          ? <Button type="primary" block size="large" icon={<UsbOutlined />} disabled={disabled}
+              onClick={() => navigate?.('connection')}>{t('mobile.audio.connectFirst')}</Button>
+          : <Button id="applyAudio" type="primary" size="large" block icon={<SaveOutlined />} disabled={disabled || firmwareBlocked || !ready || !audio || !selected.length} loading={action === 'apply'} onClick={() => perform('apply')}>{t('mobile.audio.writeSelected', { count: selected.length })}</Button>}
+        {(device.device.connected || device.checking) && <Paragraph type="secondary" style={{ margin: '12px 0 0' }}>{action ? '操作中，请保持连接' : device.checking ? '正在检查相机连接' : firmwareBlocked ? t('mobile.audio.fwOnly29') : !ready ? t('status.disconnected') : !audio ? '选择音频，开始准备' : !selected.length ? '请在音效表中选择目标' : '准备就绪，写入后需热重启'}</Paragraph>}
       </Card>
     </div>
     {(action || device.busy?.tool === 'memory') && <Card id="operationProgress" title={scanning ? '正在扫描内存（只读）' : action === 'apply' ? '正在写入相机' : '正在恢复原厂音效'} role="status">
@@ -231,18 +233,16 @@ export default function Sounds({ device, active, navigate }) {
       {progress?.overallTotal > 0 && <><Text>总体进度</Text><Progress id="overallProgress" percent={Math.min(100, Math.round(progress.overallDone / progress.overallTotal * 100))} status="active" /></>}
       <Alert type="info" showIcon title="请保持 USB 与电源连接，等待校验完成。" />
     </Card>}
-    <div ref={resultCard}>{result && (result.ok ? <Card id="operationResult" role="status">
-      <Result status="info" icon={<CheckCircleOutlined style={{ color: token.colorPrimary }} />} title={result.title} subTitle={result.text}
-        extra={<Button onClick={() => setResult(null)}>收起结果</Button>} />
-      <Alert showIcon type="info" icon={<PoweroffOutlined />} title="用电源键关机再开机，不要拔电池" description="电源键热重启后生效；拔电池会清除自定义音效。" />
-    </Card> : <Alert id="operationResult" showIcon type="error" title={result.title} description={<span className="break-text">{result.text}</span>}
+    <div ref={resultCard}>{result && (result.ok ? <Alert id="operationResult" showIcon type="success" role="status"
+      title={result.title} description={<div><span className="break-text">{result.text}</span><p>{t('mobile.audio.restartHint')}</p></div>}
+      closable={{ onClose: () => setResult(null) }} /> : <Alert id="operationResult" showIcon type="error" title={result.title} description={<span className="break-text">{result.text}</span>}
       action={result.rescan ? <Button disabled={disabled || !ready} onClick={rescanMemory}>重新扫描内存</Button> : null} closable={{ onClose: () => setResult(null) }} />)}
     {result && !result.ok && result.changed && <Alert showIcon type="info" title="用电源键关机再开机，不要拔电池" description="操作可能已部分完成，请热重启后检查；拔电池会清除全部替换。" />}
     </div>
 
     <div className="sound-table-section" ref={tableCard}>
       <SoundTable device={device} disabled={disabled} writeBlocked={firmwareBlocked} selected={selected} onSelect={setSelected}
-        onReplace={index => { setSelected([index]); setResult(null); actionCard.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}
+        onReplace={index => { setSelected([index]); setResult(null); actionCard.current?.scrollIntoView({ block: 'start', behavior: 'auto' }); }}
         onRestore={confirmRestore} />
     </div>
     <details className="sound-notes"><summary>写入与恢复说明</summary><Paragraph>音效保存在相机 RAM 中。电源键重启后保留，拔电池或恢复出厂后失效。</Paragraph><Text type="secondary">写入期间请保持 USB 与电源连接，并建议关闭机身「自动休眠」（进入睡眠会断联，单纯黑屏不影响）。批量写入会先分配空间，再逐项写入 PCM 与尾部静音保护区并校验。完成后用电源键热重启，再触发对应动作试听。</Text></details>

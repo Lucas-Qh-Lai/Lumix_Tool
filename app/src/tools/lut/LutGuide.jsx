@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { CameraOutlined, FolderOpenOutlined, LeftOutlined, RightOutlined, RedoOutlined } from '@ant-design/icons';
+import { CameraOutlined, FolderOpenOutlined, LeftOutlined, RightOutlined, CheckOutlined } from '@ant-design/icons';
 import { useI18n } from '../../i18n';
 import { guideMessages } from './lutGuideMessages';
 import LutMenuPreview from './LutMenuPreview';
@@ -10,8 +10,8 @@ const routes = {
   camera: ['menu', 'select', 'written', 'monitor', 'style'],
 };
 
-export default function LutGuide({ initialRoute = 'card' }) {
-  const { lang } = useI18n();
+export default function LutGuide({ initialRoute = 'card', onDone }) {
+  const { lang, t } = useI18n();
   const copy = guideMessages[lang] ?? guideMessages.zh;
   const [route, setRoute] = useState(initialRoute === 'camera' ? 'camera' : 'card');
   const [step, setStep] = useState(0);
@@ -74,17 +74,17 @@ export default function LutGuide({ initialRoute = 'card' }) {
             <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)}>
               <LeftOutlined /> {copy.previous}
             </button>
-            <button type="button" onClick={() => setStep(last ? 0 : step + 1)}>
-              {last ? <>{copy.restart} <RedoOutlined /></> : <>{copy.next} <RightOutlined /></>}
+            <button type="button" onClick={last ? onDone : () => setStep(step + 1)}>
+              {last ? <>{t('lut.done')} <CheckOutlined /></> : <>{copy.next} <RightOutlined /></>}
             </button>
           </div>
         </div>
       </div>
-      <aside className="s5-guide__note">
-        <strong>{copy.noteTitle}</strong>
+      <details className="s5-guide__note">
+        <summary>{copy.noteTitle}</summary>
         <p>{copy.note}</p>
-      </aside>
-      <p className="s5-guide__source">{copy.source}</p>
+        <p className="s5-guide__source">{copy.source}</p>
+      </details>
     </div>
   );
 }

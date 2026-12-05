@@ -39,6 +39,8 @@ export default function SdExtensionWizard({
   const [sdState, setSdState] = useState('idle'); // idle | loading | copying | copied | error
   const [sdError, setSdError] = useState('');
   const [writtenCount, setWrittenCount] = useState(0);
+  const [reusePrepared, setReusePrepared] = useState(false);
+  const [connectError, setConnectError] = useState('');
   const [prepareFirst, setPrepareFirst] = useState(prepareOnly);
   const [cardMethod, setCardMethod] = useState(initialCardMethod === 'reader' ? 'reader' : 'pcstorage');
   const [cardOnly, setCardOnly] = useState(false);
@@ -80,7 +82,13 @@ export default function SdExtensionWizard({
   }
 
   async function connect() {
-    await onRefresh?.(true);
+    setConnectError('');
+    try {
+      const result = await onRefresh?.(true);
+      if (!result?.connected) setConnectError(result?.error || t('wiz.s1.noCamera'));
+    } catch (error) {
+      setConnectError(error?.message || t('wiz.s1.noCamera'));
+    }
   }
 
   async function stage() {
@@ -138,6 +146,7 @@ export default function SdExtensionWizard({
       const count = Array.isArray(res.files) ? res.files.length : res.files;
       if (count !== files.length) throw new Error(t('wiz.card.checkFailed'));
       setWrittenCount(count);
+      if (prepareFirst) setReusePrepared(true);
       setSdState('copied');
       setDeferred(false);
       setStep(5);
@@ -147,11 +156,11 @@ export default function SdExtensionWizard({
     }
   }
 
-  function getBackLabel() {
-    if (step === 4 && prepareFirst && !prepareOnly) return t('wiz.prev');
-    if (confirmCancelOnBack) return t('wiz.s3.cancel');
-    if (step === 3 && verified) return t('wiz.next');
-    return t(step === 1 || step === 4 ? 'wiz.close' : 'wiz.prev');
+  function backLabelKey() {
+    if (step === 4 && prepareFirst && !prepareOnly) return 'wiz.prev';
+    if (confirmCancelOnBack) return 'wiz.s3.cancel';
+    if (step === 3 && verified) return 'wiz.next';
+    return step === 1 || step === 4 ? 'wiz.close' : 'wiz.prev';
   }
 
   function back() {
@@ -228,6 +237,7 @@ export default function SdExtensionWizard({
               <li><i>3</i>{t('wiz.s1.hint3')}</li>
             </ul>
           </div>
+          {connectError && <ResultBar tone="warn">{connectError}</ResultBar>}
           <div className="wiz-foot">
             <button type="button" className="wiz-primary" disabled={checking} onClick={connect}>
               {checking ? <LoadingOutlined spin /> : <UsbOutlined />}{checking ? t('wiz.s1.checking') : t('wiz.s1.connect')}
@@ -269,11 +279,11 @@ export default function SdExtensionWizard({
           </div>
         </StepFrame>;
       }
-      return <StepFrame art={<ArtConnect />} title={t('wiz.s1.readyTitle')}>
+      return <StepFrame title={t('wiz.s1.readyTitle')}>
         <div className="wiz-card">
           <div className="wiz-chip-row">
             <span className="wiz-chip is-ok"><CheckCircleFilled /> {device?.model || 'DC-S5'}</span>
-            <span className="wiz-chip is-ok">{t('wiz.s1.fwOk', { v: device?.body_version || '2.9' })}</span>
+            {device?.body_version && <span>{t('wiz.s1.fwOk', { v: device.body_version })}</span>}
           </div>
         </div>
         <div className="wiz-foot">
@@ -340,6 +350,14 @@ export default function SdExtensionWizard({
       </StepFrame>;
     }
 
+    if (step === 4 && reusePrepared && !prepareFirst) {
+      return <StepFrame title={t('wiz.card.prepared')} desc={t('wiz.card.written', { count: writtenCount })}>
+        <div className="wiz-foot">
+          <button type="button" className="wiz-primary" onClick={() => { setDeferred(false); setStep(5); }}>{t('wiz.card.reuse')}</button>
+          <button type="button" className="wiz-secondary" onClick={() => setReusePrepared(false)}>{t('wiz.card.another')}</button>
+        </div>
+      </StepFrame>;
+    }
     if (step === 4) {
       return <StepFrame title={t('wiz.card.title')}
         desc={!prepareFirst && !cardOnly && t('wiz.card.verified')}>
@@ -410,6 +428,7 @@ export default function SdExtensionWizard({
     </StepFrame>;
   }
 
+  const backKey = backLabelKey();
   return <>
     <Wizard
       title={t('wiz.sdext.title')}
@@ -417,12 +436,11 @@ export default function SdExtensionWizard({
       total={total}
       onClose={back}
       backDisabled={busy || copying}
-      backLabel={getBackLabel()}
+      backLabel={t(backKey)}
+      navigation={backKey === 'wiz.close' ? 'close' : backKey === 'wiz.next' ? 'next' : 'back'}
       onHelp={() => setHelpOpen(true)}
       helpLabel={t('wiz.sdext.helpTitle')}
-      footer={<>
-        {busy && <div className="wiz-tip" role="status"><LoadingOutlined spin />{t('wiz.keepUsb')}</div>}
-      </>}
+      footer={busy && <div className="wiz-tip" role="status"><LoadingOutlined spin />{t('wiz.keepUsb')}</div>}
     >
       {renderStep()}
     </Wizard>
@@ -448,9 +466,9 @@ export default function SdExtensionWizard({
 
 function StepFrame({ art, title, desc, children }) {
   return <>
-    {art && <div className="wiz-hero">{art}</div>}
     <h2 className="wiz-step-title">{title}</h2>
     {desc && <p className="wiz-step-desc">{desc}</p>}
+    {art && <div className="wiz-hero">{art}</div>}
     {children}
   </>;
 }

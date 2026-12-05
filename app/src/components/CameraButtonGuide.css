@@ -37,12 +37,17 @@
   display: grid;
   justify-items: center;
   padding: 17px 12px 12px;
-  background: #f7f8fa;
+  background: radial-gradient(ellipse at 50% 38%, #fff 0%, #edf1f5 82%);
   border: 1px solid #e2e5ea;
   border-radius: 8px;
 }
 .camera-instructions__photo { position: relative; width: 100%; max-width: 408px; }
-.camera-instructions__photo img { width: 100%; height: auto; display: block; mix-blend-mode: multiply; }
+.camera-instructions__photo::before {
+  content: ''; position: absolute; pointer-events: none;
+  bottom: 0; left: 12%; width: 76%; height: 11%;
+  background: radial-gradient(ellipse, #1925333b 0%, transparent 72%);
+}
+.camera-instructions__photo img { position: relative; width: 100%; height: auto; display: block; mix-blend-mode: multiply; }
 .camera-instructions__ring {
   position: absolute;
   width: 6.2%;
@@ -122,5 +127,5 @@
   .camera-instructions__photo { max-width: 290px; }
 }
 @media (prefers-color-scheme: dark) {
-  .camera-instructions__surface { background: #d9dde2; border-color: #78838c; }
+  .camera-instructions__surface { background: radial-gradient(ellipse at 50% 38%, #eef1f3 0%, #bac4cf 88%); border-color: #586575; }
 }

@@ -1,11 +1,23 @@
 /* Full-screen step wizard (Mi-Home style) used by 一键SD扩展 / 恢复原厂 */
-.wiz-screen {
+.wiz-screen, .wiz-modal-mask {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  color-scheme: light;
   --ink: #0f172a;
   --muted: #64748b;
   --line: #e2e8f0;
   --blue: #2563eb;
   --blue-line: #bfdbfe;
   --blue-soft: #eff6ff;
+  color: var(--ink);
+}
+.wiz-screen {
   position: fixed;
   inset: 0;
   z-index: 1200;
@@ -19,9 +31,7 @@
   width: min(560px, 100%);
   height: 100%;
   min-height: 0;
-  background:
-    radial-gradient(120% 60% at 50% 0%, #e8f0ff 0%, rgba(232, 240, 255, 0) 60%),
-    #f6f8fc;
+  background: #f5f7fa;
   color: var(--ink);
 }
 .wiz-top {
@@ -34,11 +44,11 @@
 .wiz-icon-btn {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border: 1px solid transparent;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.75);
+  background: transparent;
   color: var(--ink) !important;
   font-size: 17px !important;
   flex: none;
@@ -51,7 +61,7 @@
 
 .wiz-progress { display: flex; align-items: center; gap: 10px; flex: none; padding: 0 18px 10px; }
 .wiz-progress__track { position: relative; flex: 1; height: 5px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
-.wiz-progress__track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3b82f6, #2563eb); transition: width .35s ease; }
+.wiz-progress__track span { display: block; height: 100%; border-radius: inherit; background: var(--blue); transition: width .18s ease-out; }
 .wiz-progress__label { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .wiz-body {
@@ -64,10 +74,11 @@
 .wiz-hero {
   position: relative;
   overflow: hidden;
-  border-radius: 22px;
-  background: linear-gradient(160deg, #ffffff 0%, #eef4ff 100%);
+  margin-top: 14px;
+  border-radius: 14px;
+  background: #fff;
   border: 1px solid #dbe6f7;
-  box-shadow: 0 10px 24px rgba(30, 64, 175, 0.07);
+
   padding: 8px 6px 0;
 }
 .wiz-hero svg { display: block; width: 100%; height: auto; }
@@ -86,15 +97,15 @@
   font-weight: 700;
   color: #1d4ed8;
 }
-.wiz-step-title { margin: 18px 2px 0; font-size: 21px; font-weight: 800; letter-spacing: -0.4px; line-height: 1.25; color: var(--ink); }
-.wiz-step-desc { margin: 7px 2px 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+.wiz-step-title { margin: 18px 2px 0; font-size: 24px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.25; color: var(--ink); }
+.wiz-step-desc { margin: 7px 2px 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
 .wiz-card {
   margin-top: 14px;
   padding: 14px;
-  border-radius: 16px;
+  border-radius: 14px;
   background: #fff;
   border: 1px solid var(--line);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+
 }
 .wiz-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .wiz-card__head strong { font-size: 14px; }
@@ -102,6 +113,7 @@
 .wiz-kv > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
 .wiz-kv span { color: var(--muted); }
 .wiz-kv strong { font-weight: 650; text-align: right; overflow-wrap: anywhere; }
+.wiz-kv .wiz-copy-file { width: auto; min-height: 44px; padding-inline: 12px; font-size: 14px; }
 .wiz-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 9px; }
 .wiz-list li { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; line-height: 1.55; color: #334155; }
 .wiz-list li > i { flex: none; width: 20px; height: 20px; margin-top: 1px; display: grid; place-items: center; border-radius: 999px; background: #eff6ff; color: #2563eb; font-size: 11px; font-style: normal; font-weight: 700; }
@@ -132,7 +144,7 @@
   gap: 10px;
   margin-top: 14px;
   padding: 13px 14px;
-  border-radius: 16px;
+  border-radius: 14px;
   background: #fff;
   border: 1px solid var(--line);
   font-size: 13px;
@@ -151,7 +163,7 @@
   display: grid;
   gap: 8px;
   padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(246, 248, 252, 0), #f6f8fc 35%);
+  background: #f5f7fa;
 }
 .wiz-primary, .wiz-secondary {
   width: 100%;
@@ -164,14 +176,17 @@
   justify-content: center;
   gap: 7px;
 }
-.wiz-primary { border: 0; background: var(--blue); color: #fff; box-shadow: 0 8px 18px rgba(37, 99, 235, .22); }
+.wiz-primary { border: 0; background: var(--blue); color: #fff;  }
 .wiz-primary:disabled { opacity: .5; box-shadow: none; }
 .wiz-primary.is-danger { background: #dc2626; box-shadow: 0 8px 18px rgba(220, 38, 38, .2); }
 .wiz-secondary { border: 1px solid var(--line); background: #fff; color: var(--ink); }
 .wiz-link { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; padding: 4px; text-decoration: underline; text-underline-offset: 3px; }
 
-.wiz-modal-mask { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: end center; background: rgba(15, 23, 42, .42); }
+.wiz-modal-mask { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: end center; background: transparent; }
 .wiz-modal {
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
   width: min(560px, 100%);
   background: #fff;
   border-radius: 22px 22px 0 0;
@@ -185,7 +200,7 @@
 .wiz-tip { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #eff6ff; color: #1e40af; font-size: 12.5px; }
 
 /* Illustrations */
-.wiz-art .dash { stroke-dasharray: 6 6; animation: wizDash 1.2s linear infinite; }
+.wiz-art .dash { stroke-dasharray: 6 6; animation: wizDash 1.2s linear 2; }
 @keyframes wizDash { to { stroke-dashoffset: -24; } }
 .wiz-art .pulse { animation: wizPulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes wizPulse { 0%, 100% { opacity: .45; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
@@ -198,7 +213,7 @@
 }
 
 /* Recording quality menu diagrams */
-.sd-guide { margin-top: 12px; border-radius: 16px; border: 1px solid var(--line); background: #fff; overflow: hidden; }
+.sd-guide { margin-top: 12px; border-radius: 14px; border: 1px solid var(--line); background: #fff; overflow: hidden; }
 .sd-guide__pages { display: flex; gap: 4px; padding: 5px; }
 .sd-guide__pages button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; color: #475569; background: transparent; font: inherit; }
 .sd-guide__pages button[aria-pressed="true"] { background: #eaf1ff; color: #174999; font-weight: 700; }
@@ -218,9 +233,9 @@
   z-index: 4;
   margin-top: auto;
   padding: 10px 0 2px;
-  background: #f6f8fc;
+  background: #f5f7fa;
   border-top: 1px solid #e2e8f0;
-  box-shadow: 0 -8px 16px rgba(15, 23, 42, 0.04);
+
 }
 
 /* SD card write method selector: PC(Storage) vs card reader */
@@ -244,14 +259,14 @@
 .card-method button strong {
   display: block;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 14px;
   letter-spacing: -.1px;
 }
 .card-method button small {
   display: block;
   margin-top: 3px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.35;
 }
 .card-method button[aria-pressed="true"] {
@@ -271,4 +286,15 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .sd-usb-selection { animation: none; }
+}
+
+.wiz-modal-mask::backdrop { background: rgb(15 23 42 / 44%); }
+.wiz-screen :focus-visible, .wiz-modal :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.wiz-body > .wiz-foot { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.wiz-chip-row { align-items: center; font-size: 14px; }
+@media (max-height: 440px) {
+  .wiz-body > .wiz-foot { position: static; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wiz-progress__track span, .card-method button { transition: none; }
 }

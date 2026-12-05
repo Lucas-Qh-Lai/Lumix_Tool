@@ -211,17 +211,17 @@ test('driver INF and scripts have the fixed scope, GUID, result contract and no 
 
 test('driver UI states cover missing/normal mode and never present unverified GUIDs as healthy', async () => {
   const { driverState, needsDriverSetup } = await import('../src/components/driverState.mjs');
-  assert.match(driverState({ supported: false }).title, /仅支持 Windows/);
-  assert.match(driverState({ supported: true, present: false }).title, /未检测到服务模式/);
-  assert.match(driverState({ supported: true, present: false, normalPresent: true }).title, /2382/);
+  assert.equal(driverState({ supported: false }).title, 'desktop.driver.windows');
+  assert.equal(driverState({ supported: true, present: false }).title, 'desktop.driver.absent');
+  assert.equal(driverState({ supported: true, present: false, normalPresent: true }).title, 'desktop.driver.normal');
   const missing = { supported: true, present: true, ok: false, winusb: false };
   assert.equal(needsDriverSetup(missing), true);
-  assert.match(driverState(missing).title, /未安装驱动/);
-  assert.match(driverState({ ...missing, winusb: true, guidRegistered: null }).title, /尚无法确认/);
-  assert.match(driverState({ ...missing, winusb: true, guidRegistered: false }).title, /GUID 缺失/);
+  assert.equal(driverState(missing).title, 'desktop.driver.missing');
+  assert.equal(driverState({ ...missing, winusb: true, guidRegistered: null }).title, 'desktop.driver.unknownGuid');
+  assert.equal(driverState({ ...missing, winusb: true, guidRegistered: false }).title, 'desktop.driver.missingGuid');
   assert.equal(driverState({ ...missing, ok: true }).type, 'success');
   assert.equal(needsDriverSetup({ ...missing, error: 'failed' }), false);
   assert.equal(driverState({ ...missing, error: 'failed' }).type, 'warning');
-  assert.match(driverState({ ...missing, driverDetectable: false }).title, /尚无法确认/);
+  assert.equal(driverState({ ...missing, driverDetectable: false }).title, 'desktop.driver.unknownBinding');
   assert.equal(needsDriverSetup({ ...missing, driverDetectable: false }), false);
 });

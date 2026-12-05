@@ -39,7 +39,7 @@
   align-items: center;
   min-height: 204px;
   padding: 26px clamp(20px, 3.5%, 38px);
-  background: linear-gradient(110deg, var(--og-surface) 14%, var(--og-accent-soft) 92%);
+  background: var(--og-surface);
   color: var(--og-ink);
 }
 .og-camera-art {
@@ -48,7 +48,6 @@
   inset: 0 0 0 auto;
   width: 38%;
   pointer-events: none;
-  background: radial-gradient(ellipse at 58% 82%, #6692b72b, transparent 70%);
 }
 .og-camera-art img {
   position: absolute;
@@ -354,100 +353,11 @@
   padding: 10px 14px;
 }
 
-/* Two Commercial Spec Feature Cards (matches LutDirect .lut-entry-grid) */
 .og-spec-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-top: 16px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px;
+  border: 1px solid var(--og-border); border-radius: 12px; background: var(--og-surface);
 }
-.og-spec-card {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--og-border);
-  border-radius: 14px;
-  background: var(--og-surface);
-}
-.og-spec-art {
-  height: 100px;
-  width: 100%;
-  display: grid;
-  place-items: center;
-  padding: 10px;
-  background: linear-gradient(110deg, var(--og-inset), var(--og-accent-soft));
-}
-.og-frame-32 {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 132px;
-  height: 78px;
-  border: 1.5px solid color-mix(in srgb, var(--og-accent) 65%, transparent);
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--og-surface) 78%, transparent);
-  transition: box-shadow .2s ease, border-color .2s ease;
-}
-.og-frame-32.is-armed {
-  border-color: var(--og-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--og-accent) 18%, transparent);
-}
-.og-frame-32 > span {
-  position: absolute;
-  top: 4px;
-  left: 7px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  color: var(--og-accent);
-}
-.og-frame-169 {
-  display: grid;
-  place-items: center;
-  width: 106px;
-  height: 44px;
-  margin-top: 10px;
-  border: 1px dashed color-mix(in srgb, var(--og-accent) 55%, transparent);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--og-accent) 8%, transparent);
-}
-.og-frame-169 span {
-  font-size: 10.5px;
-  font-weight: 650;
-  color: var(--og-ink);
-}
-
-.og-hud-screen {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  border: 1px solid #475569;
-  background: #1e293b;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
-}
-.og-hud-chip {
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: #334155;
-  color: #e2e8f0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-}
-.og-hud-chip.is-live {
-  background: #dc2626;
-  color: #ffffff;
-}
-.og-hud-chip.is-accent {
-  background: #ffd85a;
-  color: #1e293b;
-}
-
+.og-spec-card + .og-spec-card { border-inline-start: 1px solid var(--og-border); }
 .og-spec-body {
   flex: 1;
   display: flex;
@@ -470,11 +380,12 @@
 .og-spec-meta {
   margin-top: auto;
   font-size: 12.5px;
-  font-weight: 600;
-  color: var(--og-accent);
+  font-weight: 400;
+  color: var(--og-muted);
 }
 
-/* Quiet single-line telemetry footer */
+.og-device-details { margin-top: 12px; color: var(--og-muted); }
+.og-device-details summary { padding: 8px 4px; font-size: 14px; cursor: pointer; }
 .og-telemetry {
   display: flex;
   flex-wrap: wrap;
@@ -573,15 +484,8 @@
   .og-commit-bar { padding: 14px 16px; }
   .og-live { padding: 14px 16px; }
   .og-result { padding: 12px 16px; }
-  .og-spec-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
-  .og-spec-card { flex-direction: row-reverse; }
-  .og-spec-art { align-self: stretch; width: 32%; height: auto; flex-shrink: 0; padding: 8px; }
-  .og-frame-32 { width: 92px; height: 60px; }
-  .og-frame-169 { width: 74px; height: 32px; margin-top: 8px; }
-  .og-frame-32 > span { font-size: 8.5px; left: 5px; }
-  .og-frame-169 span { font-size: 9px; }
-  .og-hud-screen { flex-direction: column; padding: 8px; gap: 4px; }
-  .og-hud-chip { font-size: 9.5px; padding: 2px 6px; }
+  .og-spec-grid { grid-template-columns: minmax(0, 1fr); }
+  .og-spec-card + .og-spec-card { border-inline-start: 0; border-top: 1px solid var(--og-border); }
   .og-spec-body { padding: 14px 16px; }
   .og-spec-body h3 { font-size: 16px; }
   .og-spec-body p { font-size: 12.5px; margin: 4px 0 10px; }

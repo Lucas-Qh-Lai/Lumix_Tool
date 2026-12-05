@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, QuestionCircleOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, ArrowRightOutlined, CloseOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import './wizard.css';
@@ -16,6 +16,7 @@ export default function Wizard({
   onClose,
   backDisabled = false,
   backLabel,
+  navigation = 'back',
   onHelp,
   helpLabel,
   badge,
@@ -23,13 +24,15 @@ export default function Wizard({
   footer,
 }) {
   const body = useRef(null);
+  const dialog = useDialog();
   useLayoutEffect(() => { body.current.scrollTop = 0; }, [step]);
 
-  return createPortal(<div className="wiz-screen" role="dialog" aria-modal="true" aria-label={title}>
+  return createPortal(<dialog ref={dialog} className="wiz-screen" aria-label={title}
+    onCancel={event => { event.preventDefault(); if (!backDisabled) onClose?.(); }}>
     <div className="wiz-sheet">
       <header className="wiz-top">
         <button type="button" className="wiz-icon-btn" onClick={onClose} disabled={backDisabled} aria-label={backLabel || title}>
-          <ArrowLeftOutlined />
+          {navigation === 'close' ? <CloseOutlined /> : navigation === 'next' ? <ArrowRightOutlined /> : <ArrowLeftOutlined />}
         </button>
         <div className="wiz-top__title">
           <strong>{title}</strong>
@@ -49,9 +52,19 @@ export default function Wizard({
         {badge}
         {children}
       </div>
-      <footer className="wiz-foot">{footer}</footer>
+      {footer && <footer className="wiz-foot">{footer}</footer>}
     </div>
-  </div>, document.body);
+  </dialog>, document.body);
+}
+
+function useDialog() {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  return ref;
 }
 
 export function ResultBar({ tone = 'ok', title, children, icon }) {
@@ -66,14 +79,17 @@ export function ResultBar({ tone = 'ok', title, children, icon }) {
 }
 
 export function Modal({ title, children, primary, secondary, onPrimary, onSecondary }) {
-  return createPortal(<div className="wiz-modal-mask" role="presentation" onClick={onSecondary}>
-    <div className="wiz-modal" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
+  const dialog = useDialog();
+  return createPortal(<dialog ref={dialog} className="wiz-modal-mask" aria-label={title}
+    onCancel={event => { event.preventDefault(); onSecondary?.(); }}
+    onClick={event => { if (event.target === event.currentTarget) onSecondary?.(); }}>
+    <div className="wiz-modal">
       <h3>{title}</h3>
       {children}
       <div className="wiz-foot" style={{ padding: 0, background: 'none' }}>
-        {primary && <button type="button" className="wiz-primary" onClick={onPrimary}>{primary}</button>}
-        {secondary && <button type="button" className="wiz-secondary" onClick={onSecondary}>{secondary}</button>}
+        {primary && <button type="button" autoFocus={!secondary} className="wiz-primary" onClick={onPrimary}>{primary}</button>}
+        {secondary && <button type="button" autoFocus className="wiz-secondary" onClick={onSecondary}>{secondary}</button>}
       </div>
     </div>
-  </div>, document.body);
+  </dialog>, document.body);
 }

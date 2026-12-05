@@ -170,7 +170,6 @@
 }
 .lut-transfer__guide .anticon { font-size: 11px; }
 .lut-studio .lut-transfer__submit[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
-.lut-transfer__percent { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
   .lut-transfer__scope { padding: 10px 15px; }

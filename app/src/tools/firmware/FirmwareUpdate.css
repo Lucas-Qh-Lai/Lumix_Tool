@@ -92,3 +92,8 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
   font-size: 12px;
 }
+
+.fw-check-settings { margin-top: 12px; }
+.fw-update summary { padding: 7px 0; cursor: pointer; font-weight: 550; }
+.fw-procedure { padding: 8px 18px; border: 1px solid var(--stroke); border-radius: 8px; }
+.fw-procedure[open] summary { margin-bottom: 12px; }

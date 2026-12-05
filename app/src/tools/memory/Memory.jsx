@@ -4,7 +4,7 @@ import {
   Progress, Select, Space, Table, Tag, Tooltip, Typography, theme,
 } from 'antd';
 import {
-  CheckCircleFilled, CloseOutlined, DownloadOutlined, FolderOpenOutlined, InfoCircleOutlined,
+  CheckCircleFilled, CloseOutlined, DownloadOutlined, InfoCircleOutlined,
   QuestionCircleOutlined, SafetyCertificateOutlined, ScanOutlined, UsbOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { BLOCK, END, KINDS, START, hexAddress, liveRegions, markRange, memoryStats } from '../../../memory.mjs';
@@ -52,6 +52,7 @@ function estimateEta(kib, t) {
 export default function Memory({
   mobile = false,
   device = null,
+  navigate = null,
   deviceState = null,
   busy = false,
   progress = null,
@@ -61,7 +62,7 @@ export default function Memory({
   onScanMemory = null,
   onExportMemory = null,
 } = {}) {
-  if (!mobile) return <DesktopMemory device={device} />;
+  if (!mobile) return <DesktopMemory device={device} navigate={navigate} />;
   return <MobileMemory
     deviceState={deviceState}
     busy={busy}
@@ -74,7 +75,7 @@ export default function Memory({
   />;
 }
 
-function DesktopMemory({ device }) {
+function DesktopMemory({ device, navigate }) {
   const { token } = theme.useToken();
   const { t } = useI18n();
   const [feedback, setFeedback] = useState(null);
@@ -256,26 +257,24 @@ function DesktopMemory({ device }) {
   const dumpPct = progress?.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
 
   return <Space orientation="vertical" size="large" className="full-width">
-    <Alert showIcon type="info" title={t('mem.readOnlyTitle')} description={t('mem.readOnlyDesc')} />
+    <Alert showIcon type="info" title={t('mem.readOnlyTitle')} />
 
     {/* 1. Device Calibration / EEPROM One-Click Backup */}
     <Card
       id="calibrationDumpCard"
       title={<Space><SafetyCertificateOutlined /><span>{t('mem.calTitle')}</span><Tag color="blue">{t('mem.calTag')}</Tag></Space>}
-      extra={<Button
-        id="btnDumpCalibration"
-        type="primary"
-        icon={<FolderOpenOutlined />}
-        disabled={!canDumpCalibration || locked || exporting || picking}
-        loading={!!dumpingCal}
-        onClick={runDumpCalibration}
-      >{t('mem.calBtn')}</Button>}
+      extra={!device.device?.connected && navigate
+        ? <Button type="primary" disabled={locked} icon={<UsbOutlined />} onClick={() => navigate('connection')}>{t('mobile.mem.connectFirst')}</Button>
+        : <Button
+            id="btnDumpCalibration"
+            type="primary"
+            icon={<DownloadOutlined />}
+            disabled={!canDumpCalibration || locked || exporting || picking}
+            loading={!!dumpingCal}
+            onClick={runDumpCalibration}
+          >{t('mem.calBtn')}</Button>}
     >
-      <Paragraph type="secondary" style={{ marginTop: 0 }}>
-        {t('mem.calDescPre')}<Text code>eep_adj</Text>{t('mem.calDescMid1')}<Text code>eep_fix</Text>{t('mem.calDescMid2')}
-        <Text code>0x862A0000–0x86320000</Text>{t('mem.calDescMid3')}<Text code>.bin</Text>{t('mem.calDescMid4')}
-        <Text code>manifest.json</Text>{t('mem.calDescPost')}
-      </Paragraph>
+      <Paragraph type="secondary" style={{ marginTop: 0 }}>{t('mobile.mem.heroDesc')}</Paragraph>
       {canRead && !canDumpCalibration && <Alert
         id="calUnsupportedAlert"
         type="warning"
@@ -284,13 +283,21 @@ function DesktopMemory({ device }) {
         title={t('mem.calUnsupportedTitle')}
         description={t('mem.calUnsupportedDesc')}
       />}
-      <Table
-        rowKey="key"
-        columns={calColumns}
-        dataSource={CALIBRATION_INFO}
-        size="small"
-        pagination={false}
-      />
+      <details className="cal-partitions">
+        <summary style={{ cursor: 'pointer', paddingBlock: 8 }}>{t('mobile.mem.itemContent')}</summary>
+        <Paragraph type="secondary" style={{ marginTop: 0 }}>
+          {t('mem.calDescPre')}<Text code>eep_adj</Text>{t('mem.calDescMid1')}<Text code>eep_fix</Text>{t('mem.calDescMid2')}
+          <Text code>0x862A0000–0x86320000</Text>{t('mem.calDescMid3')}<Text code>.bin</Text>{t('mem.calDescMid4')}
+          <Text code>manifest.json</Text>{t('mem.calDescPost')}
+        </Paragraph>
+        <Table
+          rowKey="key"
+          columns={calColumns}
+          dataSource={CALIBRATION_INFO}
+          size="small"
+          pagination={false}
+        />
+      </details>
       {dumpingCal && <div role="status" style={{ marginTop: 14 }}>
         <Text>{t('mem.calProgressTitle')}</Text>
         <Progress percent={dumpPct} status="active" />
@@ -590,11 +597,7 @@ function MobileMemory({
 
       <p className="m-subcopy">{t('mobile.mem.heroDesc')}</p>
 
-      <div className="kv-list" style={{ marginTop: 12 }}>
-        <div><span>{t('mobile.mem.itemContent')}</span><strong>{t('mobile.mem.itemContentVal')}</strong></div>
-        <div><span>{t('mobile.mem.itemFormat')}</span><strong>{t('mobile.mem.itemFormatVal')}</strong></div>
-        <div><span>{t('mobile.mem.itemSafe')}</span><strong>{t('mobile.mem.itemSafeVal')}</strong></div>
-      </div>
+      <p className="m-subcopy">{t('mobile.mem.itemFormatVal')}</p>
 
       {connected && !canDumpCalibration && <div id="calUnsupportedAlert" className="notice-bar is-warn" role="alert" style={{ marginTop: 12 }}>
         <WarningOutlined />
@@ -618,7 +621,7 @@ function MobileMemory({
       </div>}
 
       {calResult && <div style={{ marginTop: 8 }}>
-        <button type="button" className="text-link" style={{ paddingLeft: 0 }} onClick={() => setShowCalHashes(v => !v)}>
+        <button type="button" className="text-link" style={{ paddingLeft: 0 }} aria-expanded={showCalHashes} onClick={() => setShowCalHashes(v => !v)}>
           {showCalHashes ? t('mobile.mem.hideHash') : t('mobile.mem.viewHash')}
         </button>
         {showCalHashes && <div className="kv-list" style={{ marginTop: 6 }}>
@@ -646,7 +649,7 @@ function MobileMemory({
           disabled={!canDumpCalibration || busy}
           onClick={handleDumpCalibration}
         >
-          <FolderOpenOutlined />{dumpingCal ? t('mobile.mem.backingUp') : t('mobile.mem.backupBtn')}
+          <DownloadOutlined />{dumpingCal ? t('mobile.mem.backingUp') : t('mobile.mem.backupBtn')}
         </button>
       )}
     </div>
@@ -816,7 +819,7 @@ function MobileMemory({
 
         {helpTopic === 'cal' ? (
           <>
-            <p className="m-subcopy">{t('mem.readOnlyDesc')}</p>
+            <p className="m-subcopy">{t('mobile.mem.itemSafeVal')}</p>
             <div className="m-part-list">
               {CALIBRATION_INFO.map(item => <div key={item.key} className="m-part-row">
                 <div className="m-part-row__top">

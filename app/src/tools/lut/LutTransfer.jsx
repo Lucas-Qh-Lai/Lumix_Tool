@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import {
-  CameraOutlined, CheckCircleFilled, CloudUploadOutlined, DownloadOutlined, FileOutlined,
+  CameraOutlined, CheckCircleFilled, FolderOpenOutlined, DownloadOutlined, FileOutlined,
   LoadingOutlined, RightOutlined, UploadOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { useI18n } from '../../i18n';
@@ -129,12 +129,12 @@ export default function LutTransfer({ connected, supported, locked, progress, on
             onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
             onDrop={event => { event.preventDefault(); setDragging(false); pickFiles(event.dataTransfer.files); }}
           >
-            <span className="lut-transfer__file-icon">{source ? <FileOutlined /> : <CloudUploadOutlined />}</span>
+            <span className="lut-transfer__file-icon">{source ? <FileOutlined /> : <FolderOpenOutlined />}</span>
             <span className="lut-transfer__file-text">
               <strong>{source?.name || copy.choose}</strong>
               <small>{source ? copy.ready : copy.formats}</small>
             </span>
-            <span className="lut-transfer__choose">{source ? copy.replace : <UploadOutlined />}</span>
+            <span className="lut-transfer__choose">{source ? copy.replace : <RightOutlined />}</span>
           </button>
           <div className="lut-transfer__presets">
             <span>{copy.presets}</span>
@@ -183,7 +183,6 @@ export default function LutTransfer({ connected, supported, locked, progress, on
               >
                 {busy ? <LoadingOutlined /> : camera ? <UploadOutlined /> : <DownloadOutlined />}
                 {busy ? copy[stage] : camera ? copy.write : copy.save}
-                {writeProgress !== null && <span className="lut-transfer__percent">{writeProgress}%</span>}
               </button>}
         </div>
         {busy && (

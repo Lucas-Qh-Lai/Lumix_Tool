@@ -9,10 +9,12 @@
 .connection-guide > .ant-alert { margin-bottom: 12px; }
 .connection-sheet { padding: clamp(18px, 3vw, 32px); background: var(--panel); border: 1px solid var(--stroke); border-radius: 8px; }
 .connection-sheet h3 { margin: 0 0 10px; font-size: 22px; font-weight: 650; line-height: 1.4; color: var(--ink); }
-.connection-sheet .guide-back { padding-left: 0; color: var(--subtle); margin: -5px 0 16px; }
+.connection-sheet .guide-back { padding-left: 0; color: var(--subtle); margin: 18px 0 0; }
 .connection-sheet .ant-alert { margin: 14px 0; }
 .guide-instruction { color: var(--subtle); line-height: 1.7; margin: 0 0 18px; }
-.connection-actions { margin: 20px 0 0; }
-.connection-check { display: inline-grid; place-items: center; font-size: 20px; color: var(--accent); background: var(--tint); border-radius: 50%; width: 42px; height: 42px; margin-bottom: 12px; }
+.connection-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; }
+.connection-success { display: flex; align-items: center; gap: 10px; }
+.connection-success .anticon { color: var(--accent); }
+.connection-note { margin: 14px 0; color: var(--subtle); font-size: 13px; line-height: 1.6; }
 .connection-details { margin-top: 24px; border-top: 1px solid var(--stroke); padding-top: 14px; }
 .connection-details summary { color: var(--subtle); cursor: pointer; font-size: 13px; }

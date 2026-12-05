@@ -149,9 +149,9 @@
   margin-top: 20px;
   padding: 12px 14px;
   border-radius: 7px;
-  background: var(--lut-accent-soft);
+  background: var(--guide-inset);
 }
-.s5-guide__note strong { font-size: 14px; }
+.s5-guide__note summary { font-size: 14px; font-weight: 600; cursor: pointer; }
 .s5-guide__note p { margin-top: 4px; }
 .s5-guide__source { margin: 12px 0 0; color: var(--guide-muted); font-size: 12px; }
 .s5-guide__jump { display: none; }
@@ -182,5 +182,5 @@
   .s5-guide__sources button { min-height: 44px; padding: 6px; }
   .s5-guide__caption { padding: 12px 14px; }
   .s5-guide__paging { padding: 10px 14px 14px; }
-  .s5-guide__paging button { min-height: 42px; }
+  .s5-guide__paging button { min-height: 44px; }
 }

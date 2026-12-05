@@ -1,4 +1,5 @@
 import { Glyph } from '../../tools/lut/LutMenuPreview';
+import { useI18n } from '../../i18n';
 
 const red = '#ff3745';
 const yellow = '#ffe52d';
@@ -6,14 +7,13 @@ const ink = '#191a22';
 const categories = ['camera', 'movie', 'custom', 'wrench', 'user', 'play'];
 const sections = ['image', 'image', 'film', 'film', 'focus', 'mic', 'more'];
 const rows = [
-  ['视频图像区域', 'FULL'], ['录制质量'], ['慢速和快速设置'], ['切换NTSC/PAL', 'NTSC'],
-  ['录制文件格式', 'MP4'], ['时间码'], ['亮度级别', '0-255'], ['变形 (4:3)', 'OFF'],
+  ['wiz.lcd.area', 'FULL'], ['wiz.guide.quality'], ['wiz.lcd.slow'], ['wiz.lcd.system', 'NTSC'],
+  ['wiz.lcd.file', 'MP4'], ['wiz.lcd.time'], ['wiz.lcd.level', '0-255'], ['wiz.lcd.anamorphic', 'OFF'],
 ];
 const qualities = [
   ['4K', '10bit', '100M', '60p'], ['4K', '8bit', '100M', '30p'], ['4K', '10bit', '72M', '30p'],
   ['4K', '8bit', '100M', '24p'], ['4K', '10bit', '72M', '24p'], ['FHD', '8bit', '28M', '60p'],
 ];
-const details = ['MP4,Full-frame', '3840x2160(16:9),29.97p', '图像感应器输出 29.97p', '420/8bit/LongGOP', '100Mbps', 'AAC', '可用慢速和快速'];
 
 const sectionIcons = {
   film: <g fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -43,18 +43,19 @@ function QualityBadge({ x, y, values, selected = false }) {
 }
 
 function FormatMenu() {
+  const { t } = useI18n();
   return <>
     <path d="M87 6v130H9v66h78v270 M169 472V53h618" stroke={red} strokeWidth="3" fill="none" />
     {categories.map((name, i) => <RailIcon key={name} name={name} x={37} y={89 + 58 * i} active={i === 1} />)}
     {sections.map((name, i) => <RailIcon key={i} name={name} x={109} y={55 + 55 * i} active={i === 2} />)}
-    <text x="170" y="43" fontSize="30" fontWeight="600">图像格式 1</text>
+    <text x="170" y="43" fontSize="30" fontWeight="600">{t('wiz.guide.format')}</text>
     {rows.map(([label, value], i) => {
       const top = 62 + i * 51;
       const active = i === 1;
       const muted = [2, 5, 6, 7].includes(i);
       return <g key={label} fill={active ? ink : muted ? '#acacb7' : '#f7f7f8'}>
         <rect x="175" y={top} width="612" height="51" fill={active ? yellow : i % 2 === 0 ? '#292a34' : '#20212b'} />
-        <text x="191" y={top + 36} fontSize="32">{label}</text>
+        <text x="191" y={top + 36} fontSize="32">{t(label)}</text>
         {active ? <QualityBadge x={684} y={top + 5} values={qualities[1]} selected />
           : value && <text x="773" y={top + 36} textAnchor="end" fontSize="30">{value}</text>}
       </g>;
@@ -63,8 +64,10 @@ function FormatMenu() {
 }
 
 function QualityMenu() {
+  const { t } = useI18n();
+  const details = ['MP4, Full-frame', '3840x2160(16:9),29.97p', t('wiz.lcd.sensor'), '420/8bit/LongGOP', '100Mbps', 'AAC', t('wiz.lcd.slowAvailable')];
   return <>
-    <text x="21" y="46" fill={red} fontSize="36" fontWeight="700">录制质量</text>
+    <text x="21" y="46" fill={red} fontSize="36" fontWeight="700">{t('wiz.guide.quality')}</text>
     <text x="774" y="46" textAnchor="end" fontSize="33">1/2</text>
     <rect x="18" y="63" width="509" height="345" fill="#1d1e27" stroke="#cecdd6" strokeWidth="2" />
     {details.map((line, i) => <text key={line} x="34" y={102 + i * 43} fontSize="31" fontWeight="600">{line}</text>)}

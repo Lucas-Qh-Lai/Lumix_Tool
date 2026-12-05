@@ -430,26 +430,11 @@ function DesktopFirmwareUpdate({ device, navigate }) {
       </ul>}
     />
 
-    {/* Step-by-step Workflow Guide */}
-    <Card size="small" title={t('fw.stepsTitle')} extra={<Tag color="blue">DC-S5 (MC801) · V2.9</Tag>}>
-      <Steps
-        size="small"
-        orientation="vertical"
-        current={verifyResult?.safe ? (readyToFlash ? 3 : (connected ? 2 : 1)) : 0}
-        items={[
-          { title: t('fw.step1Title'), content: t('fw.step1Desc') },
-          { title: t('fw.step2Title'), content: t('fw.step2Desc') },
-          { title: t('fw.step3Title'), content: t('fw.step3Desc') },
-          { title: t('fw.step4Title'), content: t('fw.step4Desc') },
-        ]}
-      />
-    </Card>
-
     {/* Section 1: Safe Update .bin / .upd Verifier */}
     <Card
       id="fwSafeCheckCard"
       title={<Space><SafetyCertificateOutlined /><span>{t('fw.checkerTitle')}</span></Space>}
-      extra={verifyStatusTag}
+      extra={selectedFile || verifying ? verifyStatusTag : null}
     >
       <div
         className={`fw-dropzone${dragOver ? ' is-dragover' : ''}`}
@@ -487,35 +472,38 @@ function DesktopFirmwareUpdate({ device, navigate }) {
         </Space>
       </div>
 
-      <Flex align="center" justify="space-between" wrap gap={12} style={{ marginTop: 12 }}>
-        <Space wrap size={16}>
-          <Checkbox
-            id="chkStrictVerify"
-            checked={strictMode}
-            disabled={verifying}
-            onChange={handleToggleStrict}
-          >
-            {t('fw.strictMode')}
-          </Checkbox>
-          <Checkbox
-            id="chkRequireGate"
-            checked={requireGate}
-            disabled={verifying}
-            onChange={handleToggleRequireGate}
-          >
-            {t('fw.requireGate')}
-          </Checkbox>
-          <Checkbox
-            id="chkAllowRestricted"
-            checked={allowRestricted}
-            disabled={verifying}
-            onChange={handleToggleAllowRestricted}
-          >
-            {t('fw.allowRestricted')}
-          </Checkbox>
-        </Space>
-        <Text type="secondary" style={{ fontSize: 12 }}>{t('fw.checkerNote')}</Text>
-      </Flex>
+      <details className="fw-check-settings">
+        <summary>{t('mobile.fw.advClosed')}{allowRestricted && <Tag color="warning">{t('fw.allowRestricted')}</Tag>}</summary>
+        <Flex align="center" justify="space-between" wrap gap={12} style={{ marginTop: 12 }}>
+          <Space wrap size={16}>
+            <Checkbox
+              id="chkStrictVerify"
+              checked={strictMode}
+              disabled={verifying}
+              onChange={handleToggleStrict}
+            >
+              {t('fw.strictMode')}
+            </Checkbox>
+            <Checkbox
+              id="chkRequireGate"
+              checked={requireGate}
+              disabled={verifying}
+              onChange={handleToggleRequireGate}
+            >
+              {t('fw.requireGate')}
+            </Checkbox>
+            <Checkbox
+              id="chkAllowRestricted"
+              checked={allowRestricted}
+              disabled={verifying}
+              onChange={handleToggleAllowRestricted}
+            >
+              {t('fw.allowRestricted')}
+            </Checkbox>
+          </Space>
+          <Text type="secondary" style={{ fontSize: 12 }}>{t('fw.checkerNote')}</Text>
+        </Flex>
+      </details>
 
       {verifying && <div className="fw-verifying">
         <Spin />
@@ -675,6 +663,21 @@ function DesktopFirmwareUpdate({ device, navigate }) {
         />
       </div>}
     </Card>
+
+    <details className="fw-procedure">
+      <summary>{t('fw.stepsTitle')}</summary>
+      <Steps
+        size="small"
+        orientation="vertical"
+        current={verifyResult?.safe ? (readyToFlash ? 3 : (connected ? 2 : 1)) : 0}
+        items={[
+          { title: t('fw.step1Title'), content: t('fw.step1Desc') },
+          { title: t('fw.step2Title'), content: t('fw.step2Desc') },
+          { title: t('fw.step3Title'), content: t('fw.step3Desc') },
+          { title: t('fw.step4Title'), content: t('fw.step4Desc') },
+        ]}
+      />
+    </details>
 
     {/* Section 2: Simplified One-Click Firmware Update Unlock (RAM-only) */}
     <Card
@@ -1375,7 +1378,7 @@ function MobileFirmwareUpdate({
             <QuestionCircleOutlined />
           </button>
         </div>
-        <span className={verifyBadgeClass}>{verifyBadgeText}</span>
+        {(selectedFile || verifying) && <span className={verifyBadgeClass}>{verifyBadgeText}</span>}
       </div>
 
       <p className="m-subcopy">
