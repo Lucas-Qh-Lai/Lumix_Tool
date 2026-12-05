@@ -40,7 +40,7 @@ function formatGates(bypass, t, kind = 'all') {
 function switchTagColor(sw, isStockV29) {
   if (!sw) return 'default';
   if (sw.state === 'unlocked') return 'success';
-  if (sw.state === 'stock') return isStockV29 ? 'blue' : (sw.ok ? 'warning' : 'error');
+  if (sw.state === 'stock') return isStockV29 ? 'default' : (sw.ok ? 'warning' : 'error');
   return sw.ok ? 'success' : 'error';
 }
 
@@ -805,7 +805,9 @@ function DesktopFirmwareUpdate({ device, navigate }) {
       <Button icon={<FolderOpenOutlined />} disabled={actionDisabled || lumIsStaged}
         onClick={() => setPrepareSd(true)}>{t('wiz.card.prepareFirst')}</Button>
       {prepareSd && <SdExtensionWizard device={cameraInfo} initialStep={4} prepareOnly
-        onClose={() => setPrepareSd(false)} onCopySd={(files, cardMethod) => api.copySdPackage({ files, cardMethod })} />}
+        onClose={() => setPrepareSd(false)}
+        onCopySd={(files, cardMethod) => api.copySdPackage({ files, cardMethod })}
+        onVerifySd={(files, cardMethod) => api.verifySdPackage({ files, cardMethod })} />}
 
       {!connected && <Alert
         type="info"
@@ -1699,7 +1701,7 @@ function MobileFirmwareUpdate({
         </div>
 
         {/* Mode 2: postboot2 v3 Flash Persistence (Online Manual 0x068A35A6 Entry) */}
-        <div id="fwLuminolFlashSection" style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid rgba(15,23,42,0.08)' }}>
+        <div id="fwLuminolFlashSection" style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--ui-line)' }}>
           <div className="card-head" style={{ marginBottom: 6 }}>
             <strong style={{ fontSize: 13 }}>{t('fw.lumFlashTitle')}</strong>
             <span className={lumBadgeClass}>{lumBadgeText}</span>

@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('api', {
   verifyFirmware: (filePath, options) => ipcRenderer.invoke('verify-firmware', filePath, options),
   copyFirmwareToSd: options => ipcRenderer.invoke('copy-firmware-to-sd', options),
   copySdPackage: options => ipcRenderer.invoke('copy-sd-package', options),
+  verifySdPackage: options => ipcRenderer.invoke('verify-sd-package', options),
   status: () => ipcRenderer.invoke('status'),
   driverStatus: () => ipcRenderer.invoke('driver-status'),
   installDriver: () => ipcRenderer.invoke('driver-install'),

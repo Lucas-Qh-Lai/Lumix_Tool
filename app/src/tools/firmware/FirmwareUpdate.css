@@ -18,20 +18,20 @@
   gap: 16px;
   flex-wrap: wrap;
   padding: 18px 20px;
-  border: 1.5px dashed var(--stroke, #d9d9d9);
+  border: 1.5px dashed var(--ui-border);
   border-radius: 8px;
-  background: var(--rail, #fafafa);
+  background: var(--ui-fill);
   transition: border-color .15s ease, background .15s ease;
 }
 
 .fw-dropzone.is-dragover {
-  border-color: var(--accent, #0067b8);
-  background: var(--tint, #eaf3fc);
+  border-color: var(--ui-accent);
+  background: var(--ui-selected);
 }
 
 .fw-dropzone__icon {
   font-size: 28px;
-  color: var(--accent, #0067b8);
+  color: var(--ui-accent);
   flex: none;
 }
 
@@ -95,5 +95,5 @@
 
 .fw-check-settings { margin-top: 12px; }
 .fw-update summary { padding: 7px 0; cursor: pointer; font-weight: 550; }
-.fw-procedure { padding: 8px 18px; border: 1px solid var(--stroke); border-radius: 8px; }
+.fw-procedure { padding: 8px 18px; border: 1px solid var(--ui-line); border-radius: 8px; }
 .fw-procedure[open] summary { margin-bottom: 12px; }

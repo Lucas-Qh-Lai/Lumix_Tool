@@ -16,6 +16,7 @@ import android.mtp.MtpDeviceInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -28,7 +29,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.InputStream;
-import java.io.BufferedInputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -77,6 +78,7 @@ public final class CameraActivity extends Activity {
     private volatile String pendingCopyFwExpectedSha;
     private volatile String pendingSdPackageRequestId;
     private volatile String pendingSdPackageJson;
+    private volatile boolean pendingSdVerifyOnly;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -478,7 +480,8 @@ public final class CameraActivity extends Activity {
             return;
         }
 
-        if ("copySdPackage".equals(method)) {
+        if ("copySdPackage".equals(method) || "verifySdPackage".equals(method)) {
+            final boolean verifyOnly = "verifySdPackage".equals(method);
             try {
                 JSONObject args = parsePayload(payloadJson);
                 JSONArray files = args.optJSONArray("files");
@@ -488,27 +491,26 @@ public final class CameraActivity extends Activity {
                 final String filesJson = files.toString();
                 runOnUiThread(() -> {
                     if (pendingSdPackageRequestId != null) {
-                        resolveCanceled(pendingSdPackageRequestId);
+                        web.resolve(requestId, sdPackageError(new IOException("正在选择文件夹。"), verifyOnly));
+                        return;
                     }
                     pendingSdPackageRequestId = requestId;
                     pendingSdPackageJson = filesJson;
+                    pendingSdVerifyOnly = verifyOnly;
                     try {
                         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        if (!verifyOnly) pick.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                         startActivityForResult(pick, MobileView.PICK_SD_TREE);
                     } catch (Exception e) {
                         pendingSdPackageRequestId = null;
                         pendingSdPackageJson = null;
-                        JSONObject err = new JSONObject();
-                        putError(err, e);
-                        web.resolve(requestId, err);
+                        pendingSdVerifyOnly = false;
+                        web.resolve(requestId, sdPackageError(e, verifyOnly));
                     }
                 });
             } catch (Exception e) {
-                JSONObject err = new JSONObject();
-                putError(err, e);
+                JSONObject err = sdPackageError(e, verifyOnly);
                 runOnUiThread(() -> web.resolve(requestId, err));
             }
             return;
@@ -818,65 +820,28 @@ public final class CameraActivity extends Activity {
     private void finishCopySdPackage(int resultCode, Intent data) {
         final String reqId = pendingSdPackageRequestId;
         final String filesJson = pendingSdPackageJson;
+        final boolean verifyOnly = pendingSdVerifyOnly;
         pendingSdPackageRequestId = null;
         pendingSdPackageJson = null;
+        pendingSdVerifyOnly = false;
         if (reqId == null) return;
         Uri treeUri = resultCode == RESULT_OK && data != null ? data.getData() : null;
         if (treeUri == null) {
             resolveCanceled(reqId);
             return;
         }
-        try {
-            getContentResolver().takePersistableUriPermission(treeUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        } catch (Exception ignored) {}
+        // Each operation selects its own tree. No persistent grants are needed.
         verifyExecutor.execute(() -> {
             setKeepScreenOn(true);
-            JSONObject res = new JSONObject();
+            JSONObject res;
             try {
-                JSONArray files = new JSONArray(filesJson);
-                String rootId = DocumentsContract.getTreeDocumentId(treeUri);
-                Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
-                Uri modsDir = null;
-                int bytes = 0;
-                for (int i = 0; i < files.length(); i++) {
-                    JSONObject file = files.getJSONObject(i);
-                    String rel = file.optString("path", "").replace('\\', '/');
-                    String b64 = file.optString("base64", "");
-                    if (b64.isEmpty()) throw new IllegalArgumentException("文件内容为空：" + rel);
-                    Uri parent = rootDoc;
-                    String name;
-                    if ("S5_DK.BIN".equalsIgnoreCase(rel)) {
-                        name = "S5_DK.BIN";
-                    } else if (rel.startsWith("MODS/")) {
-                        name = rel.substring(5);
-                        if (!name.matches("[A-Za-z0-9_.-]{1,64}")) throw new IllegalArgumentException("文件名无效：" + rel);
-                        if (modsDir == null) modsDir = ensureSdDir(treeUri, rootDoc, "MODS");
-                        parent = modsDir;
-                    } else {
-                        throw new IllegalArgumentException("文件名无效：" + rel);
-                    }
-                    byte[] buffer = Base64.decode(b64, Base64.DEFAULT);
-                    if (buffer.length == 0 || buffer.length > 2 * 1024 * 1024) {
-                        throw new IllegalArgumentException("文件大小异常：" + rel);
-                    }
-                    Uri target = ensureSdFile(treeUri, parent, name);
-                    try (OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
-                        if (out == null) throw new Exception("无法写入：" + name);
-                        out.write(buffer);
-                    }
-                    Uri saved = findSdChild(treeUri, parent, name);
-                    if (saved == null || !sdFileMatches(saved, buffer)) {
-                        res.put("code", "SD_VERIFY");
-                        throw new Exception("文件校验失败：" + rel);
-                    }
-                    bytes += buffer.length;
-                }
-                res.put("ok", true);
-                res.put("files", files.length());
-                res.put("bytes", bytes);
+                Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri,
+                        DocumentsContract.getTreeDocumentId(treeUri));
+                SdPackageFiles.Reader reader = path -> readSdFile(treeUri, rootDoc, path);
+                res = verifyOnly ? SdPackageFiles.verify(filesJson, reader)
+                        : SdPackageFiles.copy(filesJson, reader, path -> openSdDestination(treeUri, rootDoc, path));
             } catch (Exception e) {
-                putError(res, e);
+                res = sdPackageError(e, verifyOnly);
             } finally {
                 setKeepScreenOn(false);
             }
@@ -885,14 +850,45 @@ public final class CameraActivity extends Activity {
         });
     }
 
-    private boolean sdFileMatches(Uri uri, byte[] expected) throws Exception {
-        InputStream raw = getContentResolver().openInputStream(uri);
-        if (raw == null) return false;
-        try (BufferedInputStream in = new BufferedInputStream(raw)) {
-            for (byte value : expected) {
-                if (in.read() != (value & 0xff)) return false;
-            }
-            return in.read() == -1;
+    private static JSONObject sdPackageError(Exception error, boolean verifyOnly) {
+        JSONObject res = new JSONObject();
+        putError(res, error);
+        SdPackageFiles.Failure fileError = error instanceof SdPackageFiles.Failure
+                ? (SdPackageFiles.Failure) error : null;
+        try {
+            res.put("code", fileError != null ? fileError.code : verifyOnly ? "SD_VERIFY" : "SD_WRITE");
+            res.put("path", fileError != null ? fileError.path : "");
+        } catch (Exception ignored) {}
+        return res;
+    }
+
+    private SdPackageFiles.OpenedFile readSdFile(Uri treeUri, Uri rootDoc, String path) throws Exception {
+        SdChild target = new SdChild(rootDoc, -1);
+        for (String name : path.split("/")) {
+            target = querySdChild(treeUri, target.uri, name);
+            if (target == null) return null;
+        }
+        InputStream stream = getContentResolver().openInputStream(target.uri);
+        if (stream == null) throw new IOException("无法读取文件。");
+        return new SdPackageFiles.OpenedFile(stream, target.size);
+    }
+
+    private SdPackageFiles.Destination openSdDestination(Uri treeUri, Uri rootDoc, String path) throws Exception {
+        int slash = path.indexOf('/');
+        Uri parent = slash < 0 ? rootDoc : ensureSdDir(treeUri, rootDoc, path.substring(0, slash));
+        String name = path.substring(slash + 1);
+        Uri existing = findSdChild(treeUri, parent, name);
+        Uri target = existing != null ? existing : DocumentsContract.createDocument(getContentResolver(),
+                parent, "application/octet-stream", name);
+        if (target == null) throw new IOException("无法创建文件。");
+        Runnable discardIfCreated = () -> { if (existing == null) deleteDocumentQuietly(target); };
+        try {
+            ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(target, "rw");
+            if (fd == null) throw new IOException("无法打开文件。");
+            return SdPackageFiles.destination(new ParcelFileDescriptor.AutoCloseOutputStream(fd), discardIfCreated);
+        } catch (Exception e) {
+            discardIfCreated.run();
+            throw e;
         }
     }
 
@@ -906,29 +902,46 @@ public final class CameraActivity extends Activity {
         return saved;
     }
 
-    private Uri ensureSdFile(Uri treeUri, Uri parent, String name) throws Exception {
-        Uri existing = findSdChild(treeUri, parent, name);
-        if (existing != null) return existing;
-        Uri created = DocumentsContract.createDocument(getContentResolver(), parent,
-                "application/octet-stream", name);
-        if (created == null) throw new Exception("无法创建文件：" + name);
-        return created;
+    private static final class SdChild {
+        final Uri uri;
+        final long size;
+        SdChild(Uri uri, long size) {
+            this.uri = uri;
+            this.size = size;
+        }
     }
 
     private Uri findSdChild(Uri treeUri, Uri parentDoc, String name) throws Exception {
+        SdChild child = querySdChild(treeUri, parentDoc, name);
+        return child != null ? child.uri : null;
+    }
+
+    private SdChild querySdChild(Uri treeUri, Uri parentDoc, String name) throws Exception {
         String parentId = DocumentsContract.getDocumentId(parentDoc);
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
+        SdChild result = null;
         try (Cursor cursor = getContentResolver().query(children,
-                new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE},
                 null, null, null)) {
-            if (cursor == null) throw new Exception("无法读取 SD 卡目录");
+            if (cursor == null) throw new IOException("无法读取 SD 卡目录。");
+            if (cursor.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING)
+                    || cursor.getExtras().getString(DocumentsContract.EXTRA_ERROR) != null) {
+                throw new IOException("SD 卡目录未就绪。");
+            }
+            int nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            int idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+            int sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
             while (cursor.moveToNext()) {
-                if (name.equals(cursor.getString(1))) {
-                    return DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0));
+                String displayName = cursor.getString(nameColumn);
+                if (name.equalsIgnoreCase(displayName)) {
+                    if (result != null) throw new IOException("文件名冲突。");
+                    long size = sizeColumn < 0 || cursor.isNull(sizeColumn) ? -1 : cursor.getLong(sizeColumn);
+                    result = new SdChild(DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(idColumn)), size);
                 }
             }
         }
-        return null;
+        return result;
     }
 
     private void finishDumpCalibration(int resultCode, Intent data) {

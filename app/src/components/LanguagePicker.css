@@ -1,26 +1,25 @@
 .language-picker {
-  color-scheme: light dark;
   width: min(360px, calc(100vw - 40px));
   max-height: calc(100dvh - 32px);
   box-sizing: border-box;
   margin: auto;
   padding: 24px;
-  border: 1px solid light-dark(#dce1e7, #41474e);
+  border: 1px solid var(--ui-line);
   border-radius: 14px;
-  background: light-dark(#fff, #262a2f);
-  color: light-dark(#1c2631, #eff2f5);
+  background: var(--ui-raised);
+  color: var(--ui-text);
   font: inherit;
-  box-shadow: 0 12px 48px #11192329;
+  box-shadow: 0 12px 48px rgb(var(--ui-shadow-rgb) / .16);
 }
-.language-picker::backdrop { background: #11192366; }
+.language-picker::backdrop { background: rgb(var(--ui-black-rgb) / .4); }
 .language-picker h2 { margin: 0 0 16px; font: 650 17px/1.5 system-ui, sans-serif; }
 .language-options { display: grid; }
 .language-options button {
   display: flex; align-items: center; justify-content: space-between;
   width: 100%; min-height: 48px; padding: 0 10px;
-  border: 0; border-top: 1px solid light-dark(#e4e8ed, #41474e);
+  border: 0; border-top: 1px solid var(--ui-line);
   background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: 15px;
 }
-.language-options button:hover { background: light-dark(#eff4fa, #333c45); }
-.language-options button:focus-visible { outline: 2px solid light-dark(#235d9e, #9bc8fc); outline-offset: -2px; }
+.language-options button:hover { background: var(--ui-hover); }
+.language-options button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .language-options .anticon { font-size: 12px; opacity: .64; }

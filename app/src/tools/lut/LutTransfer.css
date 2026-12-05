@@ -1,16 +1,16 @@
 .lut-transfer {
   overflow: hidden;
-  border: 1px solid var(--lut-border);
+  border: 1px solid var(--ui-line);
   border-radius: 16px;
-  background: var(--lut-surface);
-  color: var(--lut-ink);
+  background: var(--ui-surface);
+  color: var(--ui-text);
 }
 
 .lut-transfer button, .lut-transfer select { font: inherit; }
 .lut-transfer button { cursor: pointer; }
 .lut-transfer button:disabled { cursor: default; }
 .lut-transfer button:focus-visible, .lut-transfer select:focus-visible {
-  outline: 2px solid var(--lut-accent);
+  outline: 2px solid var(--ui-focus);
   outline-offset: 3px;
 }
 
@@ -21,9 +21,9 @@
   align-items: center;
   gap: 8px 18px;
   padding: 11px 24px;
-  border-bottom: 1px solid var(--lut-border);
-  background: var(--lut-inset);
-  color: var(--lut-muted);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-fill);
+  color: var(--ui-muted);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -32,7 +32,7 @@
 .lut-transfer h3, .lut-transfer legend {
   margin: 0 0 10px;
   padding: 0;
-  color: var(--lut-ink);
+  color: var(--ui-text);
   font-size: 15px;
   line-height: 1.5;
   font-weight: 650;
@@ -44,15 +44,15 @@
   align-items: center;
   gap: 12px;
   padding: 15px 18px;
-  border: 1px dashed var(--lut-accent);
+  border: 1px dashed var(--ui-accent);
   border-radius: 10px;
-  background: var(--lut-surface);
-  color: var(--lut-ink);
+  background: var(--ui-surface);
+  color: var(--ui-text);
   text-align: start;
 }
 .lut-transfer__drop:not(:disabled):hover, .lut-transfer__drop.is-dragging {
-  border-color: var(--lut-accent);
-  background: var(--lut-accent-soft);
+  border-color: var(--ui-accent);
+  background: var(--ui-selected);
 }
 .lut-transfer__file-icon {
   flex: none;
@@ -61,17 +61,17 @@
   width: 42px;
   height: 42px;
   border-radius: 10px;
-  background: var(--lut-accent-soft);
-  color: var(--lut-accent);
+  background: var(--ui-selected);
+  color: var(--ui-accent);
   font-size: 22px;
 }
 .lut-transfer__file-text { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .lut-transfer__file-text strong { font-size: 14px; font-weight: 650; }
 .lut-transfer__file-text small, .lut-transfer__presets > span {
-  color: var(--lut-muted);
+  color: var(--ui-muted);
   font-size: 12px;
 }
-.lut-transfer__choose { margin-inline-start: auto; flex: none; color: var(--lut-accent); font-size: 12px; }
+.lut-transfer__choose { margin-inline-start: auto; flex: none; color: var(--ui-accent); font-size: 12px; }
 .lut-transfer__presets { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 10px; }
 .lut-transfer__presets button {
   display: inline-flex;
@@ -79,19 +79,19 @@
   gap: 7px;
   min-height: 30px;
   padding: 3px 10px;
-  border: 1px solid var(--lut-border);
+  border: 1px solid var(--ui-line);
   border-radius: 6px;
-  background: var(--lut-surface);
-  color: var(--lut-ink);
+  background: var(--ui-surface);
+  color: var(--ui-text);
   font-size: 12px;
 }
 .lut-transfer__presets button[aria-pressed="true"], .lut-transfer__presets button:not(:disabled):hover {
-  border-color: var(--lut-accent);
-  background: var(--lut-accent-soft);
+  border-color: var(--ui-accent);
+  background: var(--ui-selected);
 }
-.lut-transfer__swatch { width: 17px; height: 13px; border-radius: 3px; }
-.lut-transfer__swatch.is-cinewarm { background: linear-gradient(125deg, #315d63 0 48%, #cd905d 49%); }
-.lut-transfer__swatch.is-bw { background: linear-gradient(125deg, #333840 0 48%, #b6b9bd 49%); }
+.lut-transfer__swatch { width: 17px; height: 13px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--ui-border); }
+.lut-transfer__swatch.is-cinewarm { background: linear-gradient(125deg, var(--ui-gray-600) 0 48%, var(--ui-gray-300) 49%); }
+.lut-transfer__swatch.is-bw { background: linear-gradient(125deg, var(--ui-black) 0 48%, var(--ui-gray-50) 49%); }
 .lut-transfer__destinations { min-width: 0; margin: 0; padding: 0; border: 0; }
 .lut-transfer__options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .lut-transfer__option {
@@ -102,41 +102,41 @@
   align-items: center;
   gap: 5px 9px;
   padding: 14px;
-  border: 1px solid var(--lut-border);
+  border: 1px solid var(--ui-line);
   border-radius: 10px;
   cursor: pointer;
   line-height: 1.55;
 }
 .lut-transfer__option.is-selected {
-  border-color: var(--lut-accent);
-  background: var(--lut-accent-soft);
+  border-color: var(--ui-accent);
+  background: var(--ui-selected);
 }
-.lut-transfer__option input { width: 16px; height: 16px; margin: 0; accent-color: var(--lut-accent); }
+.lut-transfer__option input { width: 16px; height: 16px; margin: 0; accent-color: var(--ui-accent); }
 .lut-transfer__option strong { font-size: 14px; font-weight: 650; }
-.lut-transfer__option span { grid-column: 2; color: var(--lut-muted); font-size: 12px; }
+.lut-transfer__option span { grid-column: 2; color: var(--ui-muted); font-size: 12px; }
 .lut-transfer__actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
   padding-top: 16px;
-  border-top: 1px solid var(--lut-border);
+  border-top: 1px solid var(--ui-line);
 }
 .lut-transfer__slot, .lut-transfer__connection {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  color: var(--lut-muted);
+  color: var(--ui-muted);
   font-size: 13px;
 }
 .lut-transfer__slot select {
   min-height: 36px;
   padding: 4px 8px;
-  border: 1px solid var(--lut-border);
+  border: 1px solid var(--ui-line);
   border-radius: 6px;
-  background: var(--lut-surface);
-  color: var(--lut-ink);
+  background: var(--ui-surface);
+  color: var(--ui-text);
 }
 .lut-transfer__connection, .lut-transfer__submit { margin-inline-start: auto; }
 .lut-transfer__progress, .lut-transfer__result {
@@ -144,20 +144,20 @@
   gap: 8px;
   padding: 14px;
   border-radius: 10px;
-  background: var(--lut-accent-soft);
+  background: var(--ui-selected);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .lut-transfer__progress > div { display: flex; align-items: baseline; justify-content: space-between; }
-.lut-transfer__progress b { color: var(--lut-accent); font-variant-numeric: tabular-nums; }
-.lut-transfer__progress progress { width: 100%; height: 7px; accent-color: var(--lut-accent); }
-.lut-transfer__progress small, .lut-transfer__result small { color: var(--lut-muted); font-size: 12px; }
+.lut-transfer__progress b { color: var(--ui-accent); font-variant-numeric: tabular-nums; }
+.lut-transfer__progress progress { width: 100%; height: 7px; accent-color: var(--ui-accent); }
+.lut-transfer__progress small, .lut-transfer__result small { color: var(--ui-muted); font-size: 12px; }
 .lut-transfer__result { grid-template-columns: auto 1fr; align-items: baseline; gap: 10px; }
 .lut-transfer__result small { display: block; margin-top: 3px; }
 .lut-transfer__result p { margin: 4px 0 0; line-height: 1.55; }
-.lut-transfer__result > .anticon { color: var(--lut-success); }
-.lut-transfer__result.is-error { border-inline-start: 3px solid var(--lut-danger); background: var(--lut-danger-soft); }
-.lut-transfer__result.is-error > .anticon { color: var(--lut-danger); }
+.lut-transfer__result > .anticon { color: var(--ui-text); }
+.lut-transfer__result.is-error { border-inline-start: 3px solid var(--ui-accent-active); background: var(--ui-selected); }
+.lut-transfer__result.is-error > .anticon { color: var(--ui-accent-active); }
 .lut-transfer__guide {
   display: inline-flex;
   align-items: center;
@@ -166,7 +166,7 @@
   padding: 4px 0;
   border: 0;
   background: transparent;
-  color: var(--lut-accent);
+  color: var(--ui-accent);
 }
 .lut-transfer__guide .anticon { font-size: 11px; }
 .lut-studio .lut-transfer__submit[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }

@@ -77,7 +77,7 @@ export default function SoundTable({ device, disabled, writeBlocked = false, sel
           { title: t('sounds.colName'), key: 'name', render: (_, row) => <div>
             <Space size={6} wrap>
               <Typography.Text strong={row.common}>{soundName(row.index, labels, lang)}</Typography.Text>
-              {row.common && <Tag color="blue" style={{ marginInlineEnd: 0 }}>{t('sounds.commonTag')}</Tag>}
+              {row.common && <Tag style={{ marginInlineEnd: 0 }}>{t('sounds.commonTag')}</Tag>}
               <Button size="small" type="text" data-action="rename" aria-label={`#${row.index}`} icon={<EditOutlined />} disabled={disabled || renaming || !device.ready} onClick={() => rename(row.index)} />
             </Space>
             {soundNote(row.index, lang) && <div><Typography.Text type="secondary" style={{ fontSize: 12 }}>{soundNote(row.index, lang)}</Typography.Text></div>}
@@ -89,7 +89,7 @@ export default function SoundTable({ device, disabled, writeBlocked = false, sel
           } },
           { title: t('sounds.colState'), key: 'state', width: 95, render: (_, row) => {
             const state = slotState(row, originals[row.index]);
-            return <Tag color={state === '已替换' ? 'blue' : state === '未知' ? 'default' : 'green'}>{state}</Tag>;
+            return <Tag variant={state === '已替换' ? 'solid' : state === '未知' ? 'outlined' : 'filled'}>{state}</Tag>;
           } },
           { title: t('sounds.colAct'), key: 'actions', width: 140, render: (_, row) => <Space size="small">
             <Button size="small" data-action="replace" disabled={disabled || renaming || !device.ready} onClick={() => onReplace(row.index)}>{t('sounds.replace')}</Button>

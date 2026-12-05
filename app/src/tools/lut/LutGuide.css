@@ -1,12 +1,6 @@
 .s5-guide {
-  --guide-ink: var(--lut-ink, var(--ink, #202428));
-  --guide-muted: var(--lut-muted, var(--subtle, #56616a));
-  --guide-line: var(--lut-border, var(--stroke, #dce0e4));
-  --guide-surface: var(--lut-surface, var(--panel, #fff));
-  --guide-inset: var(--lut-inset, var(--rail, #f4f5f7));
-  --guide-accent: var(--lut-accent, var(--accent, #005fb8));
   container-type: inline-size;
-  color: var(--guide-ink);
+  color: var(--ui-text);
 }
 .s5-guide button,
 .s5-guide select {
@@ -16,7 +10,7 @@
 }
 .s5-guide button:focus-visible,
 .s5-guide select:focus-visible {
-  outline: 2px solid var(--guide-accent);
+  outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
 }
 .s5-guide__sources {
@@ -25,9 +19,9 @@
   max-width: 100%;
   padding: 3px;
   gap: 3px;
-  border: 1px solid var(--guide-line);
+  border: 1px solid var(--ui-line);
   border-radius: 10px;
-  background: var(--guide-inset);
+  background: var(--ui-fill);
 }
 .s5-guide__sources button {
   display: inline-flex;
@@ -39,22 +33,22 @@
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: var(--guide-muted);
+  color: var(--ui-muted);
   font-size: 13px;
   font-weight: 600;
   text-align: center;
 }
 .s5-guide__sources button[aria-pressed="true"] {
-  background: var(--guide-surface);
-  border-color: var(--guide-accent);
-  color: var(--guide-accent);
-  box-shadow: 0 1px 3px #0000000a;
+  background: var(--ui-surface);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+  box-shadow: 0 1px 3px rgb(var(--ui-shadow-rgb) / .04);
 }
 .s5-guide__prep,
 .s5-guide__caption p,
 .s5-guide__note p {
   margin: 0;
-  color: var(--guide-muted);
+  color: var(--ui-muted);
   line-height: 1.65;
   font-size: 14px;
   overflow-wrap: anywhere;
@@ -69,7 +63,7 @@
 .s5-guide__index h3 {
   margin: 0 0 8px;
   padding-inline-start: 10px;
-  color: var(--guide-muted);
+  color: var(--ui-muted);
   font-size: 12px;
   font-weight: 600;
 }
@@ -92,22 +86,22 @@
 .s5-guide__number,
 .s5-guide__counter {
   font-variant-numeric: tabular-nums;
-  color: var(--guide-muted);
+  color: var(--ui-muted);
   font-size: 12px;
 }
-.s5-guide__index button:hover { background: var(--guide-inset); }
-.s5-guide__index button[aria-current] { background: var(--lut-accent-soft); }
+.s5-guide__index button:hover { background: var(--ui-fill); }
+.s5-guide__index button[aria-current] { background: var(--ui-selected); }
 .s5-guide__index button[aria-current],
 .s5-guide__index button[aria-current] .s5-guide__number {
-  color: var(--guide-accent);
+  color: var(--ui-accent);
   font-weight: 700;
 }
 .s5-guide__reader {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--guide-line);
+  border: 1px solid var(--ui-line);
   border-radius: 12px;
-  background: var(--guide-surface);
+  background: var(--ui-surface);
 }
 .s5-guide__figure { margin: 0; }
 .s5-guide__caption { padding: 16px 20px; }
@@ -116,7 +110,7 @@
   margin: 3px 0 5px;
   font-size: clamp(18px, 3cqw, 22px);
   line-height: 1.35;
-  color: var(--guide-ink);
+  color: var(--ui-text);
 }
 .s5-guide__paging {
   display: flex;
@@ -131,17 +125,17 @@
   gap: 6px;
   min-height: 36px;
   padding: 5px 12px;
-  background: var(--guide-surface);
-  border: 1px solid var(--guide-line);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-line);
   border-radius: 7px;
   font-size: 13px;
   font-weight: 600;
 }
-.s5-guide__paging button:first-child:hover:enabled { background: var(--guide-inset); }
+.s5-guide__paging button:first-child:hover:enabled { background: var(--ui-fill); }
 .s5-guide__paging button:last-child {
-  border-color: var(--guide-accent);
-  background: var(--guide-accent);
-  color: var(--lut-on-button);
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
 }
 .s5-guide__paging button:last-child:hover { filter: brightness(.95); }
 .s5-guide__paging button:disabled { opacity: .4; cursor: default; }
@@ -149,11 +143,11 @@
   margin-top: 20px;
   padding: 12px 14px;
   border-radius: 7px;
-  background: var(--guide-inset);
+  background: var(--ui-fill);
 }
 .s5-guide__note summary { font-size: 14px; font-weight: 600; cursor: pointer; }
 .s5-guide__note p { margin-top: 4px; }
-.s5-guide__source { margin: 12px 0 0; color: var(--guide-muted); font-size: 12px; }
+.s5-guide__source { margin: 12px 0 0; color: var(--ui-muted); font-size: 12px; }
 .s5-guide__jump { display: none; }
 
 @container (max-width: 589px) {
@@ -166,17 +160,17 @@
     gap: 8px;
     padding: 8px 12px;
     font-size: 13px;
-    color: var(--guide-muted);
+    color: var(--ui-muted);
   }
   .s5-guide__jump select {
     min-width: 0;
     max-width: 75%;
     min-height: 38px;
     padding: 4px 8px;
-    border: 1px solid var(--guide-line);
+    border: 1px solid var(--ui-line);
     border-radius: 6px;
-    color: var(--guide-ink);
-    background: var(--guide-surface);
+    color: var(--ui-text);
+    background: var(--ui-surface);
   }
   .s5-guide__sources { display: grid; grid-template-columns: 1fr 1fr; }
   .s5-guide__sources button { min-height: 44px; padding: 6px; }

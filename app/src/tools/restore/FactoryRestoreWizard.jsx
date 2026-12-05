@@ -147,7 +147,7 @@ export default function FactoryRestoreWizard({
           </ul>
         </div>}
         <div className="wiz-card">
-          <div className="wiz-card__head"><strong>{t('wiz.r2.notesTitle')}</strong><WarningOutlined style={{ color: '#ea580c' }} /></div>
+          <div className="wiz-card__head"><strong>{t('wiz.r2.notesTitle')}</strong><WarningOutlined /></div>
           <ul className="wiz-list">
             <li className="is-warn"><i>!</i>{t('wiz.r2.note1')}</li>
             <li className="is-warn"><i>!</i>{t('wiz.r2.note2')}</li>

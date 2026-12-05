@@ -1,0 +1,8 @@
+.sd-guide__screen .sd-usb-selection { animation: sdUsbSelect 1.15s ease-out 2; }
+@keyframes sdUsbSelect {
+  0%, 100% { fill: #ffdf2e; }
+  45% { fill: #fff4a0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-guide__screen .sd-usb-selection { animation: none; }
+}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Alert, Button, Card, Descriptions, Empty, Flex, Input, InputNumber,
-  Progress, Select, Space, Table, Tag, Tooltip, Typography, theme,
+  Progress, Select, Space, Table, Tag, Tooltip, Typography,
 } from 'antd';
 import {
   CheckCircleFilled, CloseOutlined, DownloadOutlined, InfoCircleOutlined,
@@ -12,6 +12,18 @@ import { useI18n } from '../../i18n';
 
 const { Text, Paragraph } = Typography;
 const names = { 'free-0x55': '空闲（0x55）', lumixtool: 'LumixTool', data: '其他数据', zero: '全零' };
+
+const regionBackgrounds = {
+  'free-0x55': 'var(--ui-fill)',
+  lumixtool: 'var(--ui-accent)',
+  data: 'var(--ui-border)',
+  zero: 'repeating-linear-gradient(135deg, var(--ui-muted) 0 2px, var(--ui-fill) 2px 5px)',
+};
+
+function RegionSwatch({ kind }) {
+  return <span aria-hidden="true" className="memory-legend"
+    style={{ background: regionBackgrounds[kind], boxShadow: 'inset 0 0 0 1px var(--ui-border)' }} />;
+}
 
 const DRAM_START = 0x80000000;
 const DRAM_END = 0xA0000000;
@@ -76,7 +88,6 @@ export default function Memory({
 }
 
 function DesktopMemory({ device, navigate }) {
-  const { token } = theme.useToken();
   const { t } = useI18n();
   const [feedback, setFeedback] = useState(null);
   const [exporting, setExporting] = useState(false);
@@ -99,7 +110,6 @@ function DesktopMemory({ device, navigate }) {
   const entries = device.device?.soundTable?.entries || [];
   const live = liveRegions(entries);
   const stats = memoryStats(map, entries);
-  const colors = { 'free-0x55': token.colorSuccess, lumixtool: token.colorPrimary, data: token.colorTextQuaternary, zero: token.colorWarning };
   const scanning = device.busy && progress?.phase === 'scan';
   const dumpingCal = device.busy?.tool === 'memory-cal' || (device.busy && progress?.phase === 'dump-cal');
   const dumpingMem = device.busy?.tool === 'memory-dump' || (device.busy && progress?.phase === 'dump-mem');
@@ -244,7 +254,7 @@ function DesktopMemory({ device, navigate }) {
     { title: '起始地址', dataIndex: 'start', render: value => <Text code>{value}</Text> },
     { title: '结束地址（不含）', dataIndex: 'end', render: value => <Text code>{value}</Text> },
     { title: '大小', dataIndex: 'kib', render: value => `${value.toLocaleString()} KiB` },
-    { title: '类型', dataIndex: 'kind', render: kind => <Tag color={colors[kind]}>{names[kind]}</Tag> },
+    { title: '类型', dataIndex: 'kind', render: kind => <Tag icon={<RegionSwatch kind={kind} />}>{names[kind]}</Tag> },
   ];
 
   const calColumns = [
@@ -262,7 +272,7 @@ function DesktopMemory({ device, navigate }) {
     {/* 1. Device Calibration / EEPROM One-Click Backup */}
     <Card
       id="calibrationDumpCard"
-      title={<Space><SafetyCertificateOutlined /><span>{t('mem.calTitle')}</span><Tag color="blue">{t('mem.calTag')}</Tag></Space>}
+      title={<Space><SafetyCertificateOutlined /><span>{t('mem.calTitle')}</span><Tag>{t('mem.calTag')}</Tag></Space>}
       extra={!device.device?.connected && navigate
         ? <Button type="primary" disabled={locked} icon={<UsbOutlined />} onClick={() => navigate('connection')}>{t('mobile.mem.connectFirst')}</Button>
         : <Button
@@ -424,11 +434,11 @@ function DesktopMemory({ device, navigate }) {
         ['zero', '全零', stats.zero],
       ].map(([key, label, value]) => ({ key, label, children: map ? `${(value / BLOCK).toLocaleString()} KiB` : '—' }))} />
       <Paragraph type="secondary" style={{ marginTop: 8 }}>暂存区总容量 = LumixTool 标记 + 可写入空间；可写入空间 = 空闲（0x55）+ 其他数据 + 全零（暂存区热重启后会残留旧数据，残留数据可以安全覆盖）。当前使用量来自音效表（含 16 字节头与 2 KiB 尾部静音保护区，向上取整到 1 KiB）。</Paragraph>
-      <Space wrap>{KINDS.map(kind => <Space key={kind}><span className="memory-legend" style={{ background: colors[kind] }} /><Text>{names[kind]}</Text></Space>)}</Space>
-      <div id="memoryMap" className="memory-map" role="img" aria-label="RAM 暂存区内存分布" style={{ background: token.colorFillSecondary }}>
+      <Space wrap>{KINDS.map(kind => <Space key={kind}><RegionSwatch kind={kind} /><Text>{names[kind]}</Text></Space>)}</Space>
+      <div id="memoryMap" className="memory-map" role="img" aria-label="RAM 暂存区内存分布" style={{ background: 'var(--ui-fill)', outline: '1px solid var(--ui-line)' }}>
         {displayMap?.runs.map(item => <Tooltip key={item.start} title={`${names[item.kind]} · ${item.start}–${item.end}（结束地址不含） · ${item.kib} KiB`}>
           <div tabIndex={0} aria-label={`${names[item.kind]} ${item.start}–${item.end} ${item.kib} KiB`}
-            style={{ width: `${(Number(item.end) - Number(item.start)) / map.length * 100}%`, background: colors[item.kind] }} />
+            style={{ width: `${(Number(item.end) - Number(item.start)) / map.length * 100}%`, background: regionBackgrounds[item.kind] }} />
         </Tooltip>)}
       </div>
       {map ? <Flex justify="space-between"><Text code>{map.start}</Text><Text code>{hexAddress(Number(map.start) + map.length)}</Text></Flex> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="扫描后显示内存分布" />}
@@ -574,8 +584,6 @@ function MobileMemory({
       setScanFeedback({ ok: false, text: error.message || String(error) });
     }
   }
-
-  const barColors = { 'free-0x55': '#22c55e', lumixtool: '#2563eb', data: '#cbd5e1', zero: '#f59e0b' };
 
   return <section className="stack" aria-label={t('mobile.home.memoryTitle')}>
     {/* Main Card: One-Click Calibration Backup */}
@@ -778,7 +786,7 @@ function MobileMemory({
           {displayMap && <div id="memoryMap" className="m-mem-bar" role="img" aria-label="RAM Scratch Map">
             {displayMap.runs.map(item => <div
               key={item.start}
-              style={{ width: `${(Number(item.end) - Number(item.start)) / map.length * 100}%`, background: barColors[item.kind] || '#cbd5e1' }}
+              style={{ width: `${(Number(item.end) - Number(item.start)) / map.length * 100}%`, background: regionBackgrounds[item.kind] || regionBackgrounds.data }}
             />)}
           </div>}
 

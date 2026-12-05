@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
+const palette = require('../src/palette.json');
 const { EventEmitter } = require('node:events');
 
 async function launch({ dark = false, devUrl, saveResult = { canceled: true }, sd } = {}) {
@@ -81,7 +82,7 @@ test('main loads the built React renderer with sandboxed preload and no tool dis
   window.webContents.emit('will-navigate', { preventDefault() { navigationPrevented = true; } });
   assert.equal(navigationPrevented, true);
   assert.equal(window.filename, path.resolve(__dirname, '../renderer-dist/index.html'));
-  assert.equal(window.options.backgroundColor, '#f5f5f5');
+  assert.equal(window.options.backgroundColor, palette.light.bg);
   assert.equal(handlers.has('list-tools'), false);
 });
 
@@ -89,10 +90,10 @@ test('main uses the dev URL when provided and follows native theme changes', asy
   const { windows: [window], nativeTheme } = await launch({ dark: true, devUrl: 'http://127.0.0.1:5173' });
   assert.equal(window.url, 'http://127.0.0.1:5173');
   assert.equal(window.filename, undefined);
-  assert.equal(window.options.backgroundColor, '#141414');
+  assert.equal(window.options.backgroundColor, palette.dark.bg);
   nativeTheme.shouldUseDarkColors = false;
   nativeTheme.emit('updated');
-  assert.equal(window.backgroundColor, '#f5f5f5');
+  assert.equal(window.backgroundColor, palette.light.bg);
 });
 
 test('SD picker suggests only a unique camera drive and verifies the selected copy', async t => {
@@ -124,6 +125,163 @@ test('SD picker suggests only a unique camera drive and verifies the selected co
   files[0].path = '../LIST.TXT';
   assert.equal((await copy('pcstorage')).ok, false);
   assert.equal(scans, 2);
+});
+
+const sdFile = (path, text) => ({ path, base64: Buffer.from(text).toString('base64') });
+async function sdFixture(t) {
+  const root = await fs.promises.mkdtemp(path.join(require('node:os').tmpdir(), 'lumix-sd-'));
+  t.after(() => fs.promises.rm(root, { recursive: true, force: true }));
+  const sd = { io: { ...fs.promises }, picked: { filePaths: [root] } };
+  const { handlers, calls } = await launch({ sd });
+  const run = channel => files => handlers.get(channel)({}, { cardMethod: 'reader', files });
+  return { sd, root, calls, copy: run('copy-sd-package'), verify: run('verify-sd-package') };
+}
+
+test('both SD operations reject invalid sources anywhere in the list before opening the picker', async t => {
+  const { copy, verify, calls, root } = await sdFixture(t);
+  const first = sdFile('MODS/LIST.TXT', 'ok');
+  for (const run of [copy, verify]) {
+    for (const bad of [
+      sdFile('S5_DK.BIN', ''), { path: 'MODS/file', base64: '???' }, { path: 'MODS/file', base64: 'YQ==?' },
+      sdFile('MODS/..', 'x'), sdFile('MODS/../file', 'x'), sdFile('MODS/NUL', 'x'), sdFile('mods/list.txt', 'x'),
+    ]) {
+      const r = await run([first, bad]);
+      assert.equal(r.ok, false);
+      assert.equal(r.path, bad.path);
+    }
+  }
+  assert.equal(calls.some(x => x.properties), false);
+  assert.deepEqual(await fs.promises.readdir(root), []);
+});
+
+test('SD copy exclusively stages, syncs, closes, verifies and replaces before checking the final file', async t => {
+  const { root, sd: { io }, copy } = await sdFixture(t);
+  const file = sdFile('MODS/LIST.TXT', 'new');
+  const target = path.join(root, file.path);
+  const steps = [];
+  let temp;
+  io.open = async (name, flags) => {
+    assert.equal(path.dirname(name), path.dirname(target));
+    assert.notEqual(name, target);
+    assert.equal(flags, 'wx');
+    steps.push('open');
+    temp = name;
+    const h = await fs.promises.open(name, flags);
+    return {
+      writeFile: async b => { steps.push('write'); await h.writeFile(b); },
+      sync: async () => { steps.push('sync'); await h.sync(); },
+      close: async () => { steps.push('close'); await h.close(); },
+    };
+  };
+  io.readFile = async name => {
+    steps.push(name === temp ? 'temp' : 'final');
+    return fs.promises.readFile(name);
+  };
+  io.rename = async (src, dst) => {
+    assert.equal(src, temp);
+    assert.equal(dst, target);
+    steps.push('rename');
+    await fs.promises.rename(src, dst);
+  };
+  const r = await copy([file]);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.bytes, 3);
+  assert.deepEqual(steps, ['open', 'write', 'sync', 'close', 'temp', 'rename', 'final']);
+  steps.length = 0;
+  assert.equal((await copy([file])).ok, true);
+  assert.deepEqual(steps, ['final', 'final']);
+});
+
+for (const [fault, expected] of [
+  ['write', 'SD_WRITE'], ['sync', 'SD_SYNC'], ['close', 'SD_WRITE'], ['empty', 'SD_VERIFY'],
+  ['same-length corruption', 'SD_VERIFY'], ['rename', 'SD_WRITE'],
+]) {
+  test(`SD copy preserves the old file and removes staging on ${fault} failure`, async t => {
+    const { root, sd: { io }, copy } = await sdFixture(t);
+    const file = sdFile('S5_DK.BIN', 'new');
+    const target = path.join(root, file.path);
+    await fs.promises.writeFile(target, 'old');
+    let closed = false;
+    const fail = () => { throw new Error('simulated error'); };
+    io.open = async (...args) => {
+      const h = await fs.promises.open(...args);
+      return {
+        writeFile: async b => {
+          if (fault === 'write') fail();
+          if (fault !== 'empty') await h.writeFile(fault === 'same-length corruption' ? 'bad' : b);
+        },
+        sync: () => fault === 'sync' ? fail() : h.sync(),
+        close: async () => { await h.close(); closed = true; if (fault === 'close') fail(); },
+      };
+    };
+    if (fault === 'rename') io.rename = fail;
+    const r = await copy([file]);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, expected);
+    assert.equal(r.path, file.path);
+    assert.equal(closed, true);
+    assert.equal(await fs.promises.readFile(target, 'utf8'), 'old');
+    assert.deepEqual(await fs.promises.readdir(root), [file.path]);
+  });
+}
+
+test('final SD verification detects an earlier file becoming empty during a later replacement', async t => {
+  const { root, sd: { io }, copy } = await sdFixture(t);
+  const one = sdFile('MODS/one', 'first'), two = sdFile('MODS/two', 'second');
+  io.rename = async (src, dst) => {
+    await fs.promises.rename(src, dst);
+    if (dst === path.join(root, two.path)) await fs.promises.truncate(path.join(root, one.path));
+  };
+  const r = await copy([one, two]);
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 'SD_VERIFY');
+  assert.equal(r.path, one.path);
+  assert.equal(r.actualBytes, 0);
+  assert.equal(r.expectedBytes, 5);
+});
+
+test('SD verification only reads the selected directory, including missing and damaged files', async t => {
+  const { root, sd, calls, verify } = await sdFixture(t);
+  const files = [sdFile('MODS/one', 'first'), sdFile('MODS/two', 'second')];
+  const attempts = [];
+  for (const name of Object.keys(sd.io)) {
+    if (['lstat', 'readFile'].includes(name)) continue;
+    sd.io[name] = () => { attempts.push(name); throw new Error(name); };
+  }
+  assert.equal((await verify(files)).code, 'SD_VERIFY');
+  assert.deepEqual([...calls.at(-1).properties], ['openDirectory']);
+  assert.deepEqual(await fs.promises.readdir(root), []);
+  await fs.promises.mkdir(path.join(root, 'MODS'));
+  await fs.promises.writeFile(path.join(root, files[0].path), 'first');
+  const second = path.join(root, files[1].path);
+  for (const content of [undefined, '', 'wrong!']) {
+    if (content !== undefined) await fs.promises.writeFile(second, content);
+    const r = await verify(files);
+    assert.equal(r.ok, false);
+    assert.equal(r.code, 'SD_VERIFY');
+    assert.equal(r.path, files[1].path);
+    if (content !== undefined) assert.equal(await fs.promises.readFile(second, 'utf8'), content);
+  }
+  await fs.promises.writeFile(second, 'second');
+  const r = await verify(files);
+  assert.equal(r.ok, true);
+  assert.equal(r.verifiedOnly, true);
+  assert.equal(r.bytes, 11);
+  assert.deepEqual([...r.files], files.map(f => f.path));
+  sd.picked = { canceled: true };
+  assert.equal((await verify(files)).canceled, true);
+  assert.deepEqual(attempts, []);
+});
+
+test('preload sends the SD verification request to a separate channel', () => {
+  let api;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../preload.js'), 'utf8'), { require: () => ({
+    contextBridge: { exposeInMainWorld: (_key, value) => { api = value; } },
+    ipcRenderer: { invoke: (...args) => args },
+  }) });
+  const options = { files: [], cardMethod: 'pcstorage' };
+  assert.deepEqual(api.verifySdPackage(options), ['verify-sd-package', options]);
+  assert.deepEqual(api.copySdPackage(options), ['copy-sd-package', options]);
 });
 
 test('main serializes apply, restore and status; forwards PCM payload unchanged; keeps progress IPC', async () => {

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { themeStyles } from './src/theme.mjs';
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
@@ -11,6 +12,11 @@ export default defineConfig(({ command, mode }) => ({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [react(), {
+    name: 'lumix-palette',
+    transformIndexHtml() {
+      return [{ tag: 'style', children: themeStyles(mode === 'android'), injectTo: 'head' }];
+    },
+  }, {
     name: 'development-csp',
     transformIndexHtml: {
       order: 'post',

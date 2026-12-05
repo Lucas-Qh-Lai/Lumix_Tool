@@ -21,6 +21,7 @@ export default function SdExtensionWizard({
   onVerify,
   onCancel,
   onCopySd,
+  onVerifySd,
   initialStep = 1,
   initialMode = 'install',
   initialCardMethod = 'auto',
@@ -36,10 +37,9 @@ export default function SdExtensionWizard({
   const [stageError, setStageError] = useState('');
   const [verifyResult, setVerifyResult] = useState(null);
   const [verifyError, setVerifyError] = useState('');
-  const [sdState, setSdState] = useState('idle'); // idle | loading | copying | copied | error
+  const [sdAction, setSdAction] = useState(null);
+  const [sdResult, setSdResult] = useState(null);
   const [sdError, setSdError] = useState('');
-  const [writtenCount, setWrittenCount] = useState(0);
-  const [reusePrepared, setReusePrepared] = useState(false);
   const [connectError, setConnectError] = useState('');
   const [prepareFirst, setPrepareFirst] = useState(prepareOnly);
   const [cardMethod, setCardMethod] = useState(initialCardMethod === 'reader' ? 'reader' : 'pcstorage');
@@ -47,7 +47,8 @@ export default function SdExtensionWizard({
   const [lastRamOnly, setLastRamOnly] = useState(false);
   const [deferred, setDeferred] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const copying = sdState === 'loading' || sdState === 'copying';
+  const sdBusy = sdAction !== null;
+  const previous = sdResult?.action === 'previous';
 
   const unlock = device?.unlock || {};
   const connected = !!device?.connected && device?.mode !== 'ptp';
@@ -134,25 +135,22 @@ export default function SdExtensionWizard({
     }
   }
 
-  async function copySd() {
+  async function checkCard(action) {
+    if (sdBusy) return;
     setSdError('');
-    setSdState('loading');
+    setSdAction(action);
     try {
-      const files = await loadSdPackage();
-      setSdState('copying');
-      const res = await onCopySd?.(files, pc ? 'pcstorage' : 'reader');
-      if (res?.canceled) { setSdState('idle'); return; }
-      if (!res?.ok) throw new Error(res?.code === 'SD_VERIFY' ? t('wiz.card.checkFailed') : res?.error || t('wiz.s5.copyFailed'));
-      const count = Array.isArray(res.files) ? res.files.length : res.files;
-      if (count !== files.length) throw new Error(t('wiz.card.checkFailed'));
-      setWrittenCount(count);
-      if (prepareFirst) setReusePrepared(true);
-      setSdState('copied');
+      const result = await runCardAction(action, pc ? 'pcstorage' : 'reader', { onCopySd, onVerifySd, t });
+      if (!result) return;
+      setSdResult(result);
       setDeferred(false);
       setStep(5);
     } catch (error) {
-      setSdState('error');
+      setSdResult(null);
       setSdError(error?.message || String(error));
+      setStep(4);
+    } finally {
+      setSdAction(null);
     }
   }
 
@@ -166,7 +164,7 @@ export default function SdExtensionWizard({
   function back() {
     if (helpOpen) { setHelpOpen(false); return; }
     if (confirmCancel) { setConfirmCancel(false); return; }
-    if (busy || copying) return;
+    if (busy || sdBusy) return;
     if (step === 4 && prepareFirst && !prepareOnly) { finishPreparation(); return; }
     if (step === 1 || step === 4) { onClose?.(); return; }
     if (confirmCancelOnBack) {
@@ -181,7 +179,7 @@ export default function SdExtensionWizard({
   }
 
   function returnToCardOptions() {
-    setSdState('idle');
+    setSdResult(null);
     setSdError('');
     setDeferred(false);
     setStep(4);
@@ -196,13 +194,20 @@ export default function SdExtensionWizard({
   function finishPreparation() {
     if (prepareOnly) { onClose?.(); return; }
     setPrepareFirst(false);
-    setSdState('idle');
+    setSdResult(result => result && { ...result, action: 'previous' });
     setSdError('');
     setStep(1);
   }
 
   const prepareButton = <button type="button" className="wiz-secondary"
     onClick={() => { setPrepareFirst(true); setStep(4); }}>{t('wiz.card.prepareFirst')}</button>;
+  const checkButton = <button type="button" className="wiz-secondary" disabled={sdBusy || !onVerifySd}
+    onClick={() => checkCard('verify')}>
+    {sdAction === 'verify' && <LoadingOutlined spin />}
+    {t(sdAction === 'verify' ? 'wiz.card.checking' : 'wiz.card.checkOnly')}
+  </button>;
+  const resultTitle = previous ? 'wiz.card.previous' : sdResult?.action === 'copy' ? 'wiz.card.written' : 'wiz.card.checked';
+  const resultText = sdResult && t(resultTitle, { count: sdResult.count });
 
   function renderStep() {
     if (step === 1) {
@@ -350,11 +355,12 @@ export default function SdExtensionWizard({
       </StepFrame>;
     }
 
-    if (step === 4 && reusePrepared && !prepareFirst) {
-      return <StepFrame title={t('wiz.card.prepared')} desc={t('wiz.card.written', { count: writtenCount })}>
+    if (step === 4 && previous && !prepareFirst) {
+      return <StepFrame title={resultText} desc={t('wiz.card.recheck')}>
         <div className="wiz-foot">
-          <button type="button" className="wiz-primary" onClick={() => { setDeferred(false); setStep(5); }}>{t('wiz.card.reuse')}</button>
-          <button type="button" className="wiz-secondary" onClick={() => setReusePrepared(false)}>{t('wiz.card.another')}</button>
+          <button type="button" className="wiz-primary" disabled={sdBusy} onClick={() => { setDeferred(false); setStep(5); }}>{t('wiz.card.reuse')}</button>
+          {checkButton}
+          <button type="button" className="wiz-link" disabled={sdBusy} onClick={returnToCardOptions}>{t('wiz.card.another')}</button>
         </div>
       </StepFrame>;
     }
@@ -362,11 +368,11 @@ export default function SdExtensionWizard({
       return <StepFrame title={t('wiz.card.title')}
         desc={!prepareFirst && !cardOnly && t('wiz.card.verified')}>
         <div className="card-method" role="group" aria-label={t('wiz.card.methodLabel')}>
-          <button type="button" aria-pressed={pc} disabled={copying || ramOnly} onClick={() => setCardMethod('pcstorage')}>
+          <button type="button" aria-pressed={pc} disabled={sdBusy || ramOnly} onClick={() => setCardMethod('pcstorage')}>
             <strong>{t('wiz.card.methodPc')}</strong>
             <small>{t('wiz.card.methodPcSub')}</small>
           </button>
-          <button type="button" aria-pressed={!pc} disabled={copying} onClick={() => setCardMethod('reader')}>
+          <button type="button" aria-pressed={!pc} disabled={sdBusy} onClick={() => setCardMethod('reader')}>
             <strong>{t('wiz.card.methodReader')}</strong>
             <small>{t('wiz.card.methodReaderSub')}</small>
           </button>
@@ -386,44 +392,52 @@ export default function SdExtensionWizard({
           </> : <ol className="sd-instructions">
             <li>{t(ramOnly ? 'wiz.card.readerRam' : 'wiz.card.readerStep1')}</li>
             <li>{t('wiz.card.pcStep3')}</li>
-            {!ramOnly && <li>{t('wiz.card.readerStep3')}</li>}
+            <li>{t(ramOnly ? 'wiz.card.eject' : 'wiz.card.readerStep3')}</li>
           </ol>}
         </div>
         {ramOnly && <ResultBar tone="warn" title={t('wiz.card.ramWarnTitle')} icon={<WarningOutlined />}>
           {t('wiz.card.ramWarn')}
         </ResultBar>}
-        {sdError && <ResultBar tone="error" title={t('wiz.s5.copyFailed')}>{sdError}</ResultBar>}
         <div className="wiz-foot">
-          <button type="button" className="wiz-primary" disabled={copying} onClick={copySd}>
-            {copying ? <LoadingOutlined spin /> : <FolderOpenOutlined />}
-            {t(copying ? 'wiz.s5.copying' : 'wiz.card.write')}
+          {sdError && <ResultBar tone="error" title={t('wiz.failed')} icon={<WarningOutlined />}>{sdError}</ResultBar>}
+          <button type="button" className="wiz-primary" disabled={sdBusy} onClick={() => checkCard('copy')}>
+            {sdAction === 'copy' ? <LoadingOutlined spin /> : <FolderOpenOutlined />}
+            {t(sdAction === 'copy' ? 'wiz.s5.copying' : 'wiz.card.write')}
           </button>
-          {!prepareFirst && <div className="sd-card-alternatives"><button type="button" className="wiz-secondary" disabled={copying}
-            onClick={() => { setDeferred(false); setStep(5); }}>{t('wiz.card.ready')}</button>
-          <button type="button" className="wiz-link" disabled={copying}
+          {prepareFirst ? checkButton : <div className="sd-card-alternatives">{checkButton}
+          <button type="button" className="wiz-link" disabled={sdBusy}
             onClick={() => { setDeferred(true); setStep(5); }}>{t('wiz.card.later')}</button></div>}
         </div>
       </StepFrame>;
     }
 
-    const afterCopy = pc ? 'wiz.card.pcStep4' : 'wiz.card.readerStep3';
-    if (prepareFirst) return <StepFrame title={t('wiz.card.prepared')} desc={t('wiz.card.written', { count: writtenCount })}>
-      {!ramOnly && <p className="wiz-step-desc">{t(afterCopy)}</p>}
-      <div className="wiz-foot"><button type="button" className="wiz-primary" onClick={finishPreparation}>
+    const afterCheck = ramOnly ? 'wiz.card.eject' : previous || !sdResult ? 'wiz.card.insert'
+      : sdResult.method === 'pcstorage' ? 'wiz.card.pcStep4' : 'wiz.card.readerStep3';
+    const ejectTitle = t(sdResult?.method === 'pcstorage' ? 'wiz.card.ejectCamera' : 'wiz.card.ejectCard');
+    const cardStatus = <>
+      {!previous && sdResult && typeof window !== 'undefined' && !!window.LumixAndroid && <p>{t('wiz.card.androidEject')}</p>}
+      {resultText && <p>{resultText}</p>}
+      <p className="wiz-tip">{t('wiz.card.recheck')}</p>
+    </>;
+    if (prepareFirst) return <StepFrame title={ejectTitle} desc={t(afterCheck)}>
+      {cardStatus}
+      <div className="wiz-foot">{checkButton}<button type="button" className="wiz-primary" disabled={sdBusy} onClick={finishPreparation}>
         {t(prepareOnly ? 'wiz.finish' : 'wiz.card.returnConnect')}
       </button></div>
     </StepFrame>;
 
     return <StepFrame
-      title={t(deferred ? 'wiz.card.pending' : 'wiz.card.firstUse')}
-      desc={t(deferred ? 'wiz.card.resume' : sdState === 'copied' ? afterCopy : 'wiz.card.insert')}>
+      title={deferred ? t('wiz.card.pending') : previous || !sdResult ? t('wiz.card.firstUse') : ejectTitle}
+      desc={t(deferred ? 'wiz.card.resume' : afterCheck)}>
+      {!deferred && cardStatus}
       {!deferred && <div className="wiz-card">
-        {sdState === 'copied' && <strong>{t('wiz.card.written', { count: writtenCount })}</strong>}
+        {sdResult && !previous && <strong>{t('wiz.card.firstUse')}</strong>}
         <ol className="sd-instructions"><li>{t('wiz.s4.step3')}</li><li>{t('wiz.s4.step4')}</li></ol>
       </div>}
       <div className="wiz-foot">
-        <button type="button" className="wiz-primary" onClick={onClose}>{t(deferred ? 'wiz.close' : 'wiz.card.seen')}</button>
-        <button type="button" className="wiz-secondary" onClick={returnToCardOptions}>{t('wiz.card.title')}</button>
+        <button type="button" className="wiz-primary" disabled={sdBusy} onClick={onClose}>{t(deferred ? 'wiz.close' : 'wiz.card.seen')}</button>
+        {!deferred && checkButton}
+        <button type="button" className="wiz-link" disabled={sdBusy} onClick={returnToCardOptions}>{t('wiz.card.title')}</button>
       </div>
     </StepFrame>;
   }
@@ -435,12 +449,12 @@ export default function SdExtensionWizard({
       step={Math.min(progress, total)}
       total={total}
       onClose={back}
-      backDisabled={busy || copying}
+      backDisabled={busy || sdBusy}
       backLabel={t(backKey)}
       navigation={backKey === 'wiz.close' ? 'close' : backKey === 'wiz.next' ? 'next' : 'back'}
       onHelp={() => setHelpOpen(true)}
       helpLabel={t('wiz.sdext.helpTitle')}
-      footer={busy && <div className="wiz-tip" role="status"><LoadingOutlined spin />{t('wiz.keepUsb')}</div>}
+      footer={(busy || sdBusy) && <div className="wiz-tip" role="status"><LoadingOutlined spin />{t(sdBusy ? 'wiz.card.keepConnected' : 'wiz.keepUsb')}</div>}
     >
       {renderStep()}
     </Wizard>
@@ -499,11 +513,32 @@ function toBase64(bytes) {
 
 async function loadSdPackage() {
   const files = [];
+  let bytes = 0;
   for (const item of SD_FILES) {
     const response = await fetch(item.url, { cache: 'no-store' });
     if (!response.ok) throw new Error(`${item.path}: HTTP ${response.status}`);
     const buffer = new Uint8Array(await response.arrayBuffer());
+    if (!buffer.length) throw new Error(`${item.path} (0 B)`);
+    bytes += buffer.length;
     files.push({ path: item.path, base64: toBase64(buffer) });
   }
-  return files;
+  return { files, bytes };
+}
+
+export async function runCardAction(action, method, { onCopySd, onVerifySd, t }) {
+  const run = action === 'copy' ? onCopySd : action === 'verify' ? onVerifySd : undefined;
+  if (!run) throw new Error(t('wiz.failed'));
+  const { files, bytes } = await loadSdPackage();
+  const res = await run(files, method);
+  if (res?.canceled) return null;
+  if (res?.ok !== true) {
+    const key = { SD_VERIFY: 'wiz.card.checkFailed', SD_SYNC: 'wiz.card.syncFailed', SD_WRITE: 'wiz.s5.copyFailed' }[res?.code];
+    const message = key ? t(key) : res?.error || t('wiz.failed');
+    throw new Error(res?.path ? `${res.path} · ${message}` : message);
+  }
+  const count = Array.isArray(res.files) ? res.files.length : res.files;
+  if (count !== files.length || res.bytes !== bytes || res.verifiedOnly !== (action === 'verify')) {
+    throw new Error(t('wiz.card.checkFailed'));
+  }
+  return { action, method, count };
 }

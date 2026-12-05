@@ -17,7 +17,6 @@ const { Text, Title } = Typography;
 
 const desktopTheme = {
   token: {
-    colorPrimary: '#235d9e',
     borderRadius: 8,
     fontFamily: '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif',
   },

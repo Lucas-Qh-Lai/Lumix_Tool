@@ -4,6 +4,8 @@ const { execFile } = require('node:child_process');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, dialog, nativeTheme, shell } = require('electron');
 const { Runtime } = require('./runtime');
+const palette = require(path.join(__dirname, 'src', 'palette.json'));
+const windowBackground = () => (nativeTheme.shouldUseDarkColors ? palette.dark : palette.light).bg;
 
 const LOG = path.join(os.tmpdir(), 'lumixtool_startup.log');
 function logLine(message) {
@@ -40,7 +42,7 @@ const runtime = new Runtime({
 function createWindow() {
   win = new BrowserWindow({
     width: 1220, height: 850, minWidth: 960, minHeight: 700,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141414' : '#f5f5f5', title: 'LumixTool',
+    backgroundColor: windowBackground(), title: 'LumixTool',
     autoHideMenuBar: true, show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -91,7 +93,7 @@ function createWindow() {
 }
 
 nativeTheme.on('updated', () => {
-  if (win && !win.isDestroyed()) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#141414' : '#f5f5f5');
+  if (win && !win.isDestroyed()) win.setBackgroundColor(windowBackground());
 });
 
 // Serialize device access even if more than one renderer request arrives.
@@ -205,46 +207,124 @@ function detectCameraSdRoot() {
   });
 }
 
-// One-click SD extension: copy the bundled S5_DK.BIN + MODS/ package to a picked SD root.
-ipcMain.handle('copy-sd-package', async (_event, options) => {
+function validateSdPackage(options) {
   const list = Array.isArray(options?.files) ? options.files : [];
-  if (!list.length || list.length > 40) return { ok: false, error: '文件列表无效。' };
+  const invalid = (rel, error) => ({ ok: false, code: 'SD_VERIFY', path: rel, error });
+  if (!list.length || list.length > 40) return invalid('', '文件列表无效。');
   const files = [];
+  const names = new Set();
   let total = 0;
   for (const item of list) {
     const rel = typeof item?.path === 'string' ? item.path.replace(/\\/g, '/') : '';
-    if (!/^(S5_DK\.BIN|MODS\/[A-Za-z0-9_.-]+)$/i.test(rel)) {
-      return { ok: false, error: `文件名无效：${rel || '(empty)'}` };
+    if (!/^(S5_DK\.BIN|MODS\/[A-Za-z0-9_.-]+)$/i.test(rel) || rel.endsWith('.') ||
+        /^MODS\/(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(rel) || names.has(rel.toLowerCase())) {
+      return invalid(rel, '文件名无效或重复。');
     }
+    names.add(rel.toLowerCase());
     const b64 = typeof item?.base64 === 'string' ? item.base64 : '';
-    if (!b64 || b64.length > 2 * 1024 * 1024) return { ok: false, error: `文件过大：${rel}` };
+    if (b64.length > 2 * 1024 * 1024) return invalid(rel, '文件过大。');
     const buffer = Buffer.from(b64, 'base64');
+    if (!buffer.length || buffer.toString('base64') !== b64) return invalid(rel, '源文件为空或编码无效。');
     total += buffer.length;
-    if (total > 4 * 1024 * 1024) return { ok: false, error: '文件总大小超出限制。' };
+    if (total > 4 * 1024 * 1024) return invalid(rel, '文件总大小超出限制。');
     files.push({ rel, buffer });
   }
-  const picked = await dialog.showOpenDialog(win, {
-    title: '选择 SD 卡根目录',
-    defaultPath: options?.cardMethod === 'pcstorage' ? await detectCameraSdRoot() : undefined,
-    properties: ['openDirectory', 'createDirectory'],
-  });
-  if (picked.canceled || !picked.filePaths?.[0]) return { ok: true, canceled: true };
-  const root = picked.filePaths[0];
+  return { ok: true, files, total };
+}
+
+async function sdFileMatches(target, expected, required) {
   try {
-    for (const file of files) {
-      const target = path.join(root, ...file.rel.split('/'));
-      await fs.promises.mkdir(path.dirname(target), { recursive: true });
-      await fs.promises.writeFile(target, file.buffer);
+    const info = await fs.promises.lstat(target);
+    if (!info.isFile()) throw new Error('目标不是普通文件。');
+    let actualBytes = info.size;
+    if (info.size === expected.length) {
+      const contents = await fs.promises.readFile(target);
+      if (contents.equals(expected)) return true;
+      actualBytes = contents.length;
     }
-    for (const file of files) {
-      const written = await fs.promises.readFile(path.join(root, file.rel));
-      if (!written.equals(file.buffer)) return { ok: false, code: 'SD_VERIFY' };
-    }
+    if (!required) return false;
+    throw Object.assign(new Error('文件内容校验失败。'), { expectedBytes: expected.length, actualBytes });
   } catch (error) {
-    return { ok: false, error: error.message || String(error) };
+    if (!required && error.code === 'ENOENT') return false;
+    throw Object.assign(error, { sdCode: 'SD_VERIFY' });
   }
-  return { ok: true, directory: root, files: files.map(file => file.rel), bytes: total };
-});
+}
+
+async function replaceSdFile(target, buffer) {
+  const temp = path.join(path.dirname(target), `.lumix-${require('node:crypto').randomUUID()}.tmp`);
+  let handle = await fs.promises.open(temp, 'wx');
+  let pending = true;
+  try {
+    await handle.writeFile(buffer);
+    try {
+      await handle.sync();
+    } catch (error) {
+      throw Object.assign(error, { sdCode: 'SD_SYNC' });
+    }
+    await handle.close();
+    handle = undefined;
+    await sdFileMatches(temp, buffer, true);
+    await fs.promises.rename(temp, target);
+    pending = false;
+  } finally {
+    if (handle) await handle.close().catch(() => {});
+    if (pending) await fs.promises.unlink(temp).catch(() => {});
+  }
+}
+
+async function checkSdDirectory(root, rel, create) {
+  if (!rel.includes('/')) return;
+  const dir = path.dirname(path.join(root, rel));
+  let info;
+  try {
+    info = await fs.promises.lstat(dir);
+  } catch (error) {
+    if (!create || error.code !== 'ENOENT') throw error;
+    await fs.promises.mkdir(dir);
+    info = await fs.promises.lstat(dir);
+  }
+  if (!info.isDirectory()) throw new Error('目标子目录无效。');
+}
+
+async function processSdPackage(options, verifiedOnly) {
+  const source = validateSdPackage(options);
+  if (!source.ok) return source;
+  const { files, total } = source;
+  let rel = '';
+  let code = verifiedOnly ? 'SD_VERIFY' : 'SD_WRITE';
+  try {
+    const picked = await dialog.showOpenDialog(win, {
+      title: '选择 SD 卡根目录',
+      defaultPath: options?.cardMethod === 'pcstorage' ? await detectCameraSdRoot() : undefined,
+      properties: ['openDirectory'],
+    });
+    if (picked.canceled || !picked.filePaths?.[0]) return { ok: true, canceled: true };
+    const root = picked.filePaths[0];
+    if (!verifiedOnly) {
+      for (const file of files) {
+        rel = file.rel;
+        await checkSdDirectory(root, rel, true);
+        const target = path.join(root, rel);
+        if (!await sdFileMatches(target, file.buffer, false)) await replaceSdFile(target, file.buffer);
+      }
+    }
+    code = 'SD_VERIFY';
+    for (const file of files) {
+      rel = file.rel;
+      await checkSdDirectory(root, rel, false);
+      await sdFileMatches(path.join(root, rel), file.buffer, true);
+    }
+    return { ok: true, directory: root, files: files.map(file => file.rel), bytes: total, verifiedOnly };
+  } catch (error) {
+    return {
+      ok: false, code: error.sdCode || code, path: rel, error: error.message || String(error),
+      ...(error.actualBytes === undefined ? {} : { actualBytes: error.actualBytes, expectedBytes: error.expectedBytes }),
+    };
+  }
+}
+
+ipcMain.handle('copy-sd-package', (_event, options) => processSdPackage(options, false));
+ipcMain.handle('verify-sd-package', (_event, options) => processSdPackage(options, true));
 ipcMain.handle('read-file', async (_event, filename) => {
   if (typeof filename !== 'string' || !path.isAbsolute(filename)) throw new Error('无效的文件路径。');
   const stat = await fs.promises.stat(filename);

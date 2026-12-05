@@ -16,30 +16,30 @@
 .sound-source-card #audioDrop:not(.drop-empty) .ant-upload-drag { padding: 0 12px; }
 .sound-source-card .drop-empty .ant-upload-drag {
   overflow: hidden;
-  border: 1px dashed var(--stroke);
+  border: 1px dashed var(--ui-border);
   border-radius: 6px;
-  background: var(--rail);
+  background: var(--ui-fill);
   cursor: default;
 }
 .sound-source-card .drop-empty .ant-upload-drag-hover {
-  border-color: var(--accent); background: var(--tint);
+  border-color: var(--ui-accent); background: var(--ui-selected);
 }
 .sound-source-card .drop-empty .ant-upload-btn { padding: 0; }
 .sound-drop-content {
   display: grid; justify-items: center; gap: 9px; padding: 18px;
-  color: var(--ink);
+  color: var(--ui-text);
 }
-.sound-drop-mark { color: var(--subtle); font-size: 23px; line-height: 1; }
+.sound-drop-mark { color: var(--ui-muted); font-size: 23px; line-height: 1; }
 .sound-drop-content strong { font-size: 15px; line-height: 1.4; font-weight: 600; }
 
 .sound-file-details { display: grid; gap: 3px; }
 .sound-file-details .ant-typography { font-size: 12px; line-height: 1.5; }
-.sound-gain-control { padding: 10px 12px 4px; border: 1px solid var(--stroke); border-radius: 6px; background: var(--rail); }
+.sound-gain-control { padding: 10px 12px 4px; border: 1px solid var(--ui-line); border-radius: 6px; background: var(--ui-fill); }
 .sound-gain-control .ant-slider { margin: 8px 10px 18px; }
 .sound-target { display: grid; gap: 3px; }
 .sound-target strong { overflow-wrap: anywhere; font-size: 19px; line-height: 1.4; }
 .sound-target-ids, .sound-estimate { margin: 8px 0 0; }
-.sound-memory-details { margin: 14px 0; padding-block: 9px; border-block: 1px solid var(--stroke); }
+.sound-memory-details { margin: 14px 0; padding-block: 9px; border-block: 1px solid var(--ui-line); }
 .sound-workspace summary { cursor: pointer; }
 .sound-workspace details[open] > summary { margin-bottom: 12px; }
 .sound-notes { padding-bottom: 10px; }

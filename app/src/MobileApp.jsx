@@ -1,6 +1,6 @@
 import { useAudioPreview } from './hooks/useAudioPreview';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ConfigProvider, theme } from 'antd';
+import { ConfigProvider } from 'antd';
 import {
   ArrowLeftOutlined, BgColorsOutlined, CameraOutlined, CheckCircleFilled, UploadOutlined,
   DatabaseOutlined, DownOutlined, DownloadOutlined, EditOutlined, ExpandOutlined, ExportOutlined, FolderOpenOutlined,
@@ -58,7 +58,7 @@ function MobileAppShell() {
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const modelPickerOpenRef = useRef(false);
   modelPickerOpenRef.current = modelPickerOpen;
-  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.7';
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.5.0-beta.8';
   const writeLabel = t('status.busy');
   const keepAwakeHint = t('mobile.audio.keepAwake');
   const restartHint = t('mobile.audio.restartHint');
@@ -215,6 +215,13 @@ function MobileAppShell() {
       return window.api.copySdPackage({ files, cardMethod });
     }
     return invokeNative('copySdPackage', { files });
+  }, []);
+
+  const verifySdPackage = useCallback((files, cardMethod) => {
+    if (typeof window !== 'undefined' && typeof window.api?.verifySdPackage === 'function') {
+      return window.api.verifySdPackage({ files, cardMethod });
+    }
+    return invokeNative('verifySdPackage', { files });
   }, []);
 
   useEffect(() => {
@@ -415,10 +422,7 @@ function MobileAppShell() {
           ? t('status.needService')
           : t('status.disconnected');
 
-  return <ConfigProvider theme={{
-    algorithm: theme.defaultAlgorithm,
-    token: { colorPrimary: '#2563eb', colorFillAlter: '#f8fafc', borderRadius: 12 },
-  }}>
+  return <ConfigProvider theme={{ token: { borderRadius: 12 } }}>
     <main className="mobile-shell">
       <header className={'mobile-bar' + (page ? ' mobile-bar--tool' : '')}>
         {page && <button className="back-key" aria-label={t('nav.back')} disabled={page === 'lut' && lutPending} onClick={goBack}><ArrowLeftOutlined /></button>}
@@ -725,6 +729,7 @@ function MobileAppShell() {
           onVerify={sdVerify}
           onCancel={sdCancel}
           onCopySd={copySdPackage}
+          onVerifySd={verifySdPackage}
           initialStep={previewNav?.page === 'sdext' ? previewNav.step : 1}
           initialCardMethod={previewNav?.page === 'sdext' ? previewNav.card : 'auto'}
           backHandlerRef={sdBack}
@@ -772,7 +777,7 @@ function MobileAppShell() {
             <button id="btnMobileSettingsStar" type="button" className="settings-repo" onClick={handleSupportAuthor}>
               <GithubOutlined />{t('support.btn')}<ExportOutlined />
             </button>
-            {linkError && <p className="inline-err">{linkError}</p>}
+            {linkError && <p className="inline-err" role="alert"><WarningOutlined aria-hidden="true" /> {linkError}</p>}
           </div>
         </section>}
 
@@ -809,7 +814,7 @@ function MobileAppShell() {
                 {playing ? <PauseOutlined /> : <PlayCircleOutlined />}{playing ? t('mobile.audio.stop') : t('mobile.audio.preview')}
               </button>}
             </div>
-            {audioError && <p className="inline-err">{audioError}</p>}
+            {audioError && <p className="inline-err" role="alert"><WarningOutlined aria-hidden="true" /> {audioError}</p>}
           </div>
 
           {/* 2. 选择替换位置 */}

@@ -4,13 +4,13 @@
   align-items: center;
   gap: clamp(18px, 3vw, 46px);
   padding: clamp(18px, 2.3vw, 32px);
-  background: var(--panel);
-  border: 1px solid var(--stroke);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-line);
   border-radius: 10px;
 }
 .camera-instructions__copy h3 {
   margin: 0 0 20px;
-  color: var(--ink);
+  color: var(--ui-text);
   font-size: clamp(18px, 1.7vw, 23px);
   font-weight: 650;
   line-height: 1.4;
@@ -18,17 +18,18 @@
 .camera-instructions__list {
   padding-inline-start: 1.25em;
   margin: 0 0 22px;
-  color: var(--ink);
+  color: var(--ui-text);
 }
 .camera-instructions__list li { padding-left: 4px; }
 .camera-instructions__list li + li { margin-top: 14px; }
-.camera-instructions__list li::marker { color: var(--subtle); font-weight: 600; }
+.camera-instructions__list li::marker { color: var(--ui-muted); font-weight: 600; }
 .camera-instructions__list strong { font-size: 14px; font-weight: 650; }
 .camera-instructions__list li[aria-current]::marker,
-.camera-instructions__list li[aria-current] strong { color: var(--accent, #005fb8); }
+.camera-instructions__list li[aria-current] strong { color: var(--ui-accent); }
+.camera-instructions__list li[aria-current] strong { text-decoration: underline; text-underline-offset: .25em; }
 .camera-instructions__list p {
   margin: 3px 0 0;
-  color: var(--subtle);
+  color: var(--ui-muted);
   font-size: 13px;
   line-height: 1.65;
 }
@@ -37,15 +38,15 @@
   display: grid;
   justify-items: center;
   padding: 17px 12px 12px;
-  background: radial-gradient(ellipse at 50% 38%, #fff 0%, #edf1f5 82%);
-  border: 1px solid #e2e5ea;
+  background: radial-gradient(ellipse at 50% 38%, var(--ui-white) 0%, var(--ui-gray-100) 82%);
+  border: 1px solid var(--ui-line);
   border-radius: 8px;
 }
 .camera-instructions__photo { position: relative; width: 100%; max-width: 408px; }
 .camera-instructions__photo::before {
   content: ''; position: absolute; pointer-events: none;
   bottom: 0; left: 12%; width: 76%; height: 11%;
-  background: radial-gradient(ellipse, #1925333b 0%, transparent 72%);
+  background: radial-gradient(ellipse, rgb(var(--ui-shadow-rgb) / .23) 0%, transparent 72%);
 }
 .camera-instructions__photo img { position: relative; width: 100%; height: auto; display: block; mix-blend-mode: multiply; }
 .camera-instructions__ring {
@@ -53,10 +54,10 @@
   width: 6.2%;
   min-width: 18px;
   aspect-ratio: 1;
-  border: 2px solid #087be0;
+  border: 2px solid var(--ui-white);
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  box-shadow: 0 0 0 1px white;
+  box-shadow: 0 0 0 1px var(--ui-black);
 }
 .camera-instructions__ring > span {
   position: absolute;
@@ -65,8 +66,9 @@
   transform: translateX(-50%);
   padding: 2px 6px;
   border-radius: 4px;
-  color: #fff;
-  background: #075da6;
+  color: var(--ui-white);
+  background: var(--ui-gray-900);
+  box-shadow: 0 0 0 1px var(--ui-white);
   font: 600 12px/1.5 'Segoe UI', sans-serif;
   white-space: nowrap;
 }
@@ -77,18 +79,19 @@
   width: 2px;
   height: 9px;
   top: 100%;
-  background: #2083da;
+  background: var(--ui-white);
+  box-shadow: 0 0 0 1px var(--ui-black);
 }
 .camera-instructions__figure[data-stage="1"] .camera-instructions__ring,
 .camera-instructions__figure[data-stage="2"] .camera-instructions__ring {
-  background: #2388e144;
-  box-shadow: 0 0 0 1px #fff, 0 0 0 4px #66b6ff70;
+  background: rgb(var(--ui-white-rgb) / .22);
+  box-shadow: 0 0 0 1px var(--ui-black), 0 0 0 4px rgb(var(--ui-white-rgb) / .52);
 }
 .camera-instructions__figure[data-stage="1"][data-playing="true"] .camera-instructions__ring::after {
   content: '';
   position: absolute;
   inset: -3px;
-  border: 2px solid #198ce9;
+  border: 2px solid var(--ui-white);
   border-radius: 50%;
   animation: camera-key-press 1.3s ease-out infinite;
 }
@@ -99,7 +102,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 5px 0 0;
-  color: var(--subtle);
+  color: var(--ui-muted);
   font-size: 12px;
 }
 .camera-instructions__play {
@@ -112,12 +115,12 @@
   background: transparent;
   border: 0;
   border-radius: 4px;
-  color: var(--accent, #005fb8);
+  color: var(--ui-accent);
   font: inherit;
   font-weight: 550;
   cursor: pointer;
 }
-.camera-instructions__play:hover { background: var(--tint); }
+.camera-instructions__play:hover { background: var(--ui-selected); }
 .camera-instructions__play:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .camera-instructions__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (prefers-reduced-motion: reduce) { .camera-instructions__ring::after { animation: none !important; } }
@@ -127,5 +130,5 @@
   .camera-instructions__photo { max-width: 290px; }
 }
 @media (prefers-color-scheme: dark) {
-  .camera-instructions__surface { background: radial-gradient(ellipse at 50% 38%, #eef1f3 0%, #bac4cf 88%); border-color: #586575; }
+  .camera-instructions__surface { background: radial-gradient(ellipse at 50% 38%, var(--ui-gray-100) 0%, var(--ui-gray-300) 88%); }
 }

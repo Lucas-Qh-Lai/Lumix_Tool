@@ -1,5 +1,6 @@
 import { useI18n } from '../../i18n';
 import { Glyph } from '../../tools/lut/LutMenuPreview';
+import './camera-menu.css';
 
 export const usbPages = [
   { title: 'wiz.usb.menu', caption: 'wiz.usb.menuHint' },
